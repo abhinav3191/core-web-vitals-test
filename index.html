@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Core Web Vitals Test</title>
+  <meta name="description" content="Test Core Web Vitals for many pages at once: real-user CrUX data plus Lighthouse lab tests.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <h1>Core Web Vitals Test</h1>
+      <p>Core Web Vitals for many pages at once: real-user data from Chrome UX Report, plus a Lighthouse lab test on every page.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="key-h">
+      <h2 id="key-h">1. Your Google API key</h2>
+      <div class="row">
+        <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste your API key" aria-label="Google API key">
+        <button type="button" class="btn secondary" id="toggleKey">Show</button>
+        <button type="button" class="btn secondary" id="testKey">Test key</button>
+      </div>
+      <label class="check"><input type="checkbox" id="rememberKey" checked> Remember the key on this device</label>
+      <p class="hint" id="keyMsg" role="status"></p>
+      <details>
+        <summary>How to get a free key (about 10 minutes)</summary>
+        <p class="video-link">Prefer to watch? <a class="btn secondary" href="https://www.loom.com/share/5e59f994b25a4134949b05b66c9f8f77" target="_blank" rel="noopener">▶ Watch the step-by-step video</a></p>
+        <ol>
+          <li>Go to <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a> and sign in.</li>
+          <li>Choose a project with the project picker (top left), or click New Project to create one.</li>
+          <li>Menu (☰) &gt; APIs &amp; Services &gt; Library: enable <strong>Chrome UX Report API</strong> and <strong>PageSpeed Insights API</strong>.</li>
+          <li>APIs &amp; Services &gt; Credentials &gt; Create credentials &gt; API key. Copy it.</li>
+          <li>Edit the key: under API restrictions, tick only those two APIs. Under Application restrictions, choose <strong>Websites</strong> and add this site's address (e.g. <code>https://core-web-vitals-test.netlify.app/*</code>).</li>
+          <li>Wait about 5 minutes, then paste the key above and click Test key.</li>
+        </ol>
+        <p class="hint">The key stays in your browser. It is sent only to Google's APIs, never to this site.</p>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="pages-h">
+      <h2 id="pages-h">2. Pages to test</h2>
+      <div class="grid2">
+        <label class="field">
+          <span>URLs, one per line</span>
+          <textarea id="urlList" rows="7" spellcheck="false" placeholder="https://www.example.com/&#10;https://www.example.com/pricing"></textarea>
+        </label>
+        <div class="field">
+          <label for="sitemapList"><span>XML sitemap URL(s), optional</span></label>
+          <textarea id="sitemapList" rows="3" spellcheck="false" placeholder="https://www.example.com/sitemap.xml"></textarea>
+          <div class="row tight">
+            <label for="sitemapLimit" class="inline">Max pages from sitemaps</label>
+            <input type="number" id="sitemapLimit" min="1" max="500" value="100">
+            <button type="button" class="btn secondary" id="checkSitemap">Check sitemap</button>
+          </div>
+          <p class="hint" id="sitemapMsg" role="status">Sitemap index files and .xml.gz files work too. Pages are taken in sitemap order.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card runbar" aria-labelledby="run-h">
+      <h2 id="run-h" class="sr-only">3. Run</h2>
+      <div class="row">
+        <button type="button" class="btn primary" id="runBtn">Run speed test</button>
+        <button type="button" class="btn danger" id="stopBtn" disabled>Stop</button>
+        <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
+      </div>
+      <p class="hint" id="runMsg" role="status">Each page is tested on mobile and desktop. Keep this tab open while it runs.</p>
+    </section>
+
+    <section class="card" aria-labelledby="res-h">
+      <div class="row spread">
+        <h2 id="res-h">Results</h2>
+        <div class="row tight">
+          <label for="runSelect" class="sr-only">Choose a run</label>
+          <select id="runSelect"></select>
+          <input type="search" id="filter" placeholder="Filter by URL" aria-label="Filter by URL">
+          <button type="button" class="btn secondary" id="copyBtn">Copy for Sheets</button>
+          <button type="button" class="btn secondary" id="csvBtn">Export CSV</button>
+          <button type="button" class="btn ghost" id="deleteRun">Delete run</button>
+        </div>
+      </div>
+      <p class="hint" id="resMsg" role="status"></p>
+      <div class="tablewrap">
+        <table id="results">
+          <thead>
+            <tr>
+              <th rowspan="2" class="urlcol">URL</th>
+              <th colspan="5">Mobile</th>
+              <th colspan="5">Desktop</th>
+            </tr>
+            <tr>
+              <th>LCP (2.5 s)</th><th>INP (200 ms)</th><th>CLS (0.1)</th><th>TBT (200 ms)</th><th>Performance Score</th>
+              <th>LCP (2.5 s)</th><th>INP (200 ms)</th><th>CLS (0.1)</th><th>TBT (200 ms)</th><th>Performance Score</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="legend">
+        <span><i class="sw g"></i>Good</span>
+        <span><i class="sw r"></i>Needs work</span>
+        <span><i class="sw n"></i>No data</span>
+      </div>
+      <details>
+        <summary>What the numbers mean</summary>
+        <ul>
+          <li><strong>LCP, INP, CLS</strong>: real Chrome users over the last 28 days (75th percentile), when the page has enough traffic. Otherwise LCP and CLS come from one Lighthouse lab test, and INP shows "–" because a lab test can't measure clicks.</li>
+          <li><strong>TBT</strong>: Total Blocking Time from the lab test, for every page. The closest lab signal to INP. Good ≤ 200 ms.</li>
+          <li><strong>Performance Score</strong>: Lighthouse score (0–100) from one lab test. Green at 90+. It varies run to run and is not a ranking factor.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="fl-h">
+      <h2 id="fl-h">Field data vs lab data, in plain words</h2>
+      <div class="compare">
+        <div class="pane field">
+          <h3>Field data <span class="tag">real visitors</span></h3>
+          <p>What real people experienced on your page in Chrome over the last 28 days, on their own phones, laptops and networks.</p>
+          <ul>
+            <li>Comes from Chrome UX Report (CrUX)</li>
+            <li>Shown as the 75th percentile: 3 out of 4 visits were this fast or faster</li>
+            <li><strong>This is what Google uses</strong> for Core Web Vitals in Search</li>
+            <li>Only exists for pages with enough traffic</li>
+          </ul>
+        </div>
+        <div class="pane lab">
+          <h3>Lab data <span class="tag">one test run</span></h3>
+          <p>One test visit by Lighthouse: a single simulated phone or desktop, one network speed, one location, empty cache.</p>
+          <ul>
+            <li>Comes from PageSpeed Insights (Lighthouse)</li>
+            <li>Available for every page, straight away</li>
+            <li><strong>Best for finding what to fix</strong> and checking a change before real users see it</li>
+            <li>Can't measure INP: nobody clicks during a test, so TBT stands in</li>
+          </ul>
+        </div>
+      </div>
+      <h3 class="sub">Why the two often disagree</h3>
+      <ul class="why">
+        <li><strong>Different devices and networks.</strong> The lab uses one setup; real visitors use thousands.</li>
+        <li><strong>Cache.</strong> The lab always starts empty. Returning visitors already have files saved, so pages load faster for them.</li>
+        <li><strong>What people do.</strong> Scrolling, clicking and personalised content change what loads and shifts. A lab test only loads the page.</li>
+        <li><strong>Lab results move run to run</strong>, while field data changes slowly over 28 days.</li>
+      </ul>
+      <p class="takeaway">Use <strong>field data</strong> to judge how a page really performs, and <strong>lab data</strong> to find and test fixes.</p>
+      <a class="btn secondary cta" href="https://web.dev/articles/lab-and-field-data-differences" target="_blank" rel="noopener">Read Google's guide: why lab and field data can be different →</a>
+    </section>
+  </main>
+
+  <footer class="wrap foot">Runs in your browser. Results are saved on this device only (last 10 runs).</footer>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <h3 id="confirmTitle"></h3>
+      <p id="confirmText"></p>
+      <div class="row end">
+        <button type="button" class="btn ghost" id="confirmCancel">Cancel</button>
+        <button type="button" class="btn primary" id="confirmOk">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

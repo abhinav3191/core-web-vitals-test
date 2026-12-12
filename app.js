@@ -1,0 +1,611 @@
+"use strict";
+
+/* ===================== CONFIG ===================== */
+const METRICS = ["largest_contentful_paint", "interaction_to_next_paint", "cumulative_layout_shift"];
+const DEVICES = [
+  { crux: "PHONE", psi: "mobile" },
+  { crux: "DESKTOP", psi: "desktop" }
+];
+const CRUX_URL = "https://chromeuxreport.googleapis.com/v1/records:queryRecord";
+const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
+const SITEMAP_API = "/api/sitemap";
+const CRUX_GAP_MS = 450;          // CrUX allows 150 requests/minute
+const PSI_PARALLEL = 8;           // lab tests running at the same time
+const PSI_TIMEOUT_MS = 120000;
+const MAX_SITEMAP_PAGES = 500;
+const MAX_SITEMAP_FILES = 50;
+const MAX_RUNS_SAVED = 10;
+
+/* ===================== HELPERS ===================== */
+const $ = sel => document.querySelector(sel);
+// Waits ms; rejects straight away if the run is stopped
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) return reject(new DOMException("Stopped", "AbortError"));
+  const t = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("Stopped", "AbortError")); }, { once: true });
+});
+const store = {
+  get(k, fallback) {
+    try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); }
+    catch { return fallback; }
+  },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; }
+  },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+};
+
+function msg(el, text, kind) {
+  el.textContent = text;
+  el.classList.toggle("error", kind === "error");
+  el.classList.toggle("ok", kind === "ok");
+}
+
+function status(value, good, poor) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "n";
+  return value <= good ? "g" : "r";   // "needs improvement" and "poor" both show red
+}
+function scoreStatus(score) {
+  if (score === null || score === undefined || !Number.isFinite(score)) return "n";
+  return score >= 90 ? "g" : "r";
+}
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function getKey() { return $("#apiKey").value.trim(); }
+
+// "Failed to fetch" means the browser never got a reply (blocked or offline)
+const BLOCKED_MSG = "Couldn't reach Google's API (googleapis.com). A browser extension such as an ad or privacy blocker, " +
+  "a VPN, or a firewall is probably blocking it. Try an incognito window, or allow googleapis.com in your blocker.";
+function friendlyError(e) {
+  return e instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(e.message) ? BLOCKED_MSG : e.message;
+}
+
+// In-page confirmation box (works in every browser, including in-app browsers
+// that block window.confirm). Resolves true for OK, false for Cancel/Escape.
+function askConfirm({ title, text, ok = "OK", cancel = "Cancel", danger = false }) {
+  const modal = $("#confirmModal"), box = modal.querySelector(".modal-box");
+  const okBtn = $("#confirmOk"), cancelBtn = $("#confirmCancel");
+  const lastFocus = document.activeElement;
+  $("#confirmTitle").textContent = title;
+  $("#confirmText").textContent = text;
+  okBtn.textContent = ok;
+  cancelBtn.textContent = cancel;
+  box.classList.toggle("danger", danger);
+  okBtn.classList.toggle("primary", !danger);
+  okBtn.classList.toggle("danger-solid", danger);
+  modal.hidden = false;
+  okBtn.focus();
+
+  return new Promise(resolve => {
+    const done = answer => {
+      modal.hidden = true;
+      okBtn.removeEventListener("click", onOk);
+      cancelBtn.removeEventListener("click", onCancel);
+      modal.removeEventListener("click", onBackdrop);
+      document.removeEventListener("keydown", onKey);
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+      resolve(answer);
+    };
+    const onOk = () => done(true);
+    const onCancel = () => done(false);
+    const onBackdrop = e => { if (e.target === modal) done(false); };
+    const onKey = e => {
+      if (e.key === "Escape") { e.preventDefault(); done(false); }
+      if (e.key === "Tab") {   // keep focus inside the box
+        e.preventDefault();
+        (document.activeElement === okBtn ? cancelBtn : okBtn).focus();
+      }
+    };
+    okBtn.addEventListener("click", onOk);
+    cancelBtn.addEventListener("click", onCancel);
+    modal.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKey);
+  });
+}
+
+class KeyError extends Error {}
+
+async function readError(res) {
+  try {
+    const j = await res.json();
+    return (j.error && j.error.message) || ("HTTP " + res.status);
+  } catch { return "HTTP " + res.status; }
+}
+function isKeyProblem(code, text) {
+  return (code === 400 || code === 403) && /api key|api_key|permission|not been used|disabled|blocked|referer/i.test(text);
+}
+
+/* ===================== API CALLS ===================== */
+let cruxNext = 0;
+async function cruxSlot(signal) {
+  const now = Date.now();
+  const at = Math.max(now, cruxNext);
+  cruxNext = at + CRUX_GAP_MS;
+  if (at > now) await sleep(at - now, signal);
+}
+
+// Real-user data. Returns {kind:"field", lcp, inp, cls} | {kind:"none"} | {kind:"error", message}
+async function fetchCrux(url, formFactor, key, signal) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await cruxSlot(signal);
+    const res = await fetch(CRUX_URL + "?key=" + encodeURIComponent(key), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, formFactor, metrics: METRICS }),
+      signal
+    });
+    if (res.status === 404) return { kind: "none" };
+    if (res.status === 429) { await sleep(10000 * (attempt + 1), signal); continue; }
+    if (!res.ok) {
+      const text = await readError(res);
+      if (isKeyProblem(res.status, text)) throw new KeyError("Chrome UX Report API: " + text);
+      return { kind: "error", message: text };
+    }
+    const m = (await res.json()).record?.metrics || {};
+    const p75 = k => {
+      const v = m[k]?.percentiles?.p75;
+      const n = v === undefined || v === null ? NaN : Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    return { kind: "field", lcp: p75("largest_contentful_paint"), inp: p75("interaction_to_next_paint"), cls: p75("cumulative_layout_shift") };
+  }
+  return { kind: "error", message: "Chrome UX Report quota still exceeded after retries" };
+}
+
+// Lighthouse lab test. Returns {lcp, cls, tbt, score} or throws.
+async function fetchPsi(url, strategy, key, signal) {
+  const q = new URLSearchParams({ url, strategy, category: "performance", key });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const timeout = AbortSignal.timeout(PSI_TIMEOUT_MS);
+    const combined = AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal;
+    const res = await fetch(PSI_URL + "?" + q.toString(), { signal: combined });
+    if (res.ok) {
+      const lh = (await res.json()).lighthouseResult || {};
+      const a = lh.audits || {};
+      const val = id => (Number.isFinite(a[id]?.numericValue) ? a[id].numericValue : null);
+      const perf = lh.categories?.performance?.score;
+      return {
+        lcp: val("largest-contentful-paint"),
+        cls: val("cumulative-layout-shift"),
+        tbt: val("total-blocking-time"),
+        score: Number.isFinite(perf) ? Math.round(perf * 100) : null
+      };
+    }
+    const text = await readError(res);
+    if (isKeyProblem(res.status, text)) throw new KeyError("PageSpeed Insights API: " + text);
+    if ((res.status === 429 || res.status >= 500) && attempt === 0) { await sleep(8000, signal); continue; }
+    throw new Error(text);
+  }
+}
+
+// One URL on one device: field data where it exists, lab data for TBT, score and as fallback
+async function checkOne(url, device, key, signal) {
+  const field = await fetchCrux(url, device.crux, key, signal);
+  let lab = null, labError = null;
+  try { lab = await fetchPsi(url, device.psi, key, signal); }
+  catch (e) {
+    if (e instanceof KeyError || e.name === "AbortError" && signal.aborted) throw e;
+    labError = e.name === "TimeoutError" ? "Lab test timed out" : friendlyError(e);
+  }
+
+  const r = { source: "none", lcp: null, inp: null, cls: null, tbt: lab?.tbt ?? null, score: lab?.score ?? null, note: "" };
+  if (field.kind === "field") {
+    Object.assign(r, { source: "field", lcp: field.lcp, inp: field.inp, cls: field.cls });
+    if (labError) r.note = "Lab test failed: " + labError;
+  } else if (lab) {
+    Object.assign(r, { source: "lab", lcp: lab.lcp, cls: lab.cls });
+    if (field.kind === "error") r.note = "Real-user data failed: " + field.message;
+  } else {
+    r.note = (field.kind === "error" ? "Real-user data failed: " + field.message + ". " : "No real-user data. ") +
+      "Lab test failed: " + labError;
+  }
+  return r;
+}
+
+/* ===================== SITEMAPS ===================== */
+async function readSitemapFile(url) {
+  let res;
+  try { res = await fetch(SITEMAP_API + "?url=" + encodeURIComponent(url)); }
+  catch { throw new Error("Couldn't reach the sitemap reader. It needs this site's Netlify Function (deploy with the Netlify CLI or Git, not drag-and-drop)."); }
+  let body = null;
+  try { body = await res.json(); } catch { /* not JSON */ }
+  if (!body) throw new Error("The sitemap reader isn't available here. Deploy with the Netlify CLI or Git so the function is included.");
+  if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
+  return body;   // {type: "index"|"urlset", locs: [...]}
+}
+
+async function urlsFromSitemaps(text, limit) {
+  const queue = text.split(/[\s,]+/).filter(u => /^https?:\/\//i.test(u));
+  const urls = [], errors = [];
+  let files = 0;
+  while (queue.length && urls.length < limit && files < MAX_SITEMAP_FILES) {
+    const sm = queue.shift();
+    files++;
+    try {
+      const { type, locs } = await readSitemapFile(sm);
+      if (type === "index") queue.push(...locs);
+      else for (const l of locs) { if (urls.length >= limit) break; urls.push(l); }
+    } catch (e) { errors.push(sm + ": " + e.message); }
+  }
+  return { urls, errors };
+}
+
+function clampLimit() {
+  const n = Math.round(Number($("#sitemapLimit").value));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_SITEMAP_PAGES) : 100;
+}
+
+function manualUrls() {
+  return $("#urlList").value.split(/\s+/).map(s => s.trim()).filter(u => /^https?:\/\/\S+$/i.test(u));
+}
+
+/* ===================== RUN HISTORY ===================== */
+let runs = store.get("pst_runs", []);
+let shownRunId = runs[0]?.id || null;
+
+function saveRuns() {
+  // Keep the newest runs; drop older ones if the browser's storage is full
+  runs = runs.slice(0, MAX_RUNS_SAVED);
+  while (runs.length && !store.set("pst_runs", runs)) runs.pop();
+}
+
+function renderRunSelect() {
+  const sel = $("#runSelect");
+  sel.innerHTML = "";
+  if (!runs.length) {
+    const o = document.createElement("option");
+    o.textContent = "No runs yet";
+    sel.appendChild(o);
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  for (const run of runs) {
+    const o = document.createElement("option");
+    o.value = run.id;
+    const tag = !run.finishedAt ? " (running)" : run.stopped ? " (stopped)" : "";
+    o.textContent = fmtDate(run.startedAt) + " · " + run.urls.length + " pages" + tag;
+    if (run.id === shownRunId) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+/* ===================== RESULTS TABLE ===================== */
+function cell(text, cls, extra) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  td.className = cls + (extra ? " " + extra : "");
+  return td;
+}
+
+function deviceCells(r) {
+  if (!r) return ["n", "n", "n", "n", "n"].map(c => cell("–", c));
+  const none = r.source === "none";
+  const lcp = none ? null : r.lcp, inp = r.source === "field" ? r.inp : null, cls = none ? null : r.cls;
+  const title = r.source === "lab" ? "Lab data (no real-user data for this page)" : r.source === "field" ? "Real-user data (CrUX, 28 days)" : "";
+  const tds = [
+    cell(lcp === null ? "–" : (Math.round(lcp / 100) / 10).toString(), status(lcp, 2500, 4000)),
+    cell(inp === null ? "–" : Math.round(inp).toString(), status(inp, 200, 500)),
+    cell(cls === null ? "–" : (Math.round(cls * 100) / 100).toString(), status(cls, 0.1, 0.25)),
+    cell(r.tbt === null ? "–" : Math.round(r.tbt).toString(), status(r.tbt, 200, 600)),
+    cell(r.score === null ? "–" : String(r.score), scoreStatus(r.score), "score")
+  ];
+  tds.slice(0, 3).forEach(td => { if (title) td.title = title; });
+  return tds;
+}
+
+function currentRun() { return runs.find(r => r.id === shownRunId) || null; }
+
+function visibleUrls(run) {
+  const q = $("#filter").value.trim().toLowerCase();
+  return run.urls.filter(u => run.results[u] && (!q || u.toLowerCase().includes(q)));
+}
+
+function renderTable() {
+  const tbody = $("#results tbody");
+  tbody.innerHTML = "";
+  const run = currentRun();
+  if (!run) {
+    tbody.appendChild(emptyRow("Run a test to see results here."));
+    msg($("#resMsg"), "");
+    return;
+  }
+  const urls = visibleUrls(run);
+  const tested = run.urls.filter(u => run.results[u]).length;
+  for (const u of urls) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.className = "url";
+    const a = document.createElement("a");
+    a.href = u; a.textContent = u; a.target = "_blank"; a.rel = "noopener";
+    td.appendChild(a);
+    const notes = DEVICES.map(d => run.results[u][d.crux]?.note && (d.psi === "mobile" ? "Mobile: " : "Desktop: ") + run.results[u][d.crux].note).filter(Boolean);
+    if (notes.length) { const s = document.createElement("span"); s.className = "err"; s.textContent = notes.join(" · "); td.appendChild(s); }
+    tr.appendChild(td);
+    for (const d of DEVICES) deviceCells(run.results[u][d.crux]).forEach(c => tr.appendChild(c));
+    tbody.appendChild(tr);
+  }
+  if (!urls.length) tbody.appendChild(emptyRow(tested ? "No URLs match the filter." : "Waiting for the first results…"));
+  const state = !run.finishedAt ? "Running" : run.stopped ? "Stopped" : "Finished";
+  msg($("#resMsg"), state + " · started " + fmtDate(run.startedAt) + " · " + tested + " of " + run.urls.length + " pages tested" +
+    (urls.length !== tested ? " · showing " + urls.length : ""));
+}
+
+function emptyRow(text) {
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = 11; td.className = "empty"; td.textContent = text;
+  tr.appendChild(td);
+  return tr;
+}
+
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderTable(); });
+}
+
+/* ===================== EXPORT ===================== */
+function exportRows(run) {
+  const head = ["Run started", "URL"];
+  for (const dev of ["Mobile", "Desktop"]) {
+    head.push(dev + " LCP (s)", dev + " INP (ms)", dev + " CLS", dev + " TBT (ms)", dev + " Performance Score", dev + " data");
+  }
+  const rows = [head];
+  for (const u of visibleUrls(run)) {
+    const row = [fmtDate(run.startedAt), u];
+    for (const d of DEVICES) {
+      const r = run.results[u][d.crux];
+      if (!r) { row.push("", "", "", "", "", "not tested"); continue; }
+      const none = r.source === "none";
+      row.push(
+        none || r.lcp === null ? "" : Math.round(r.lcp / 100) / 10,
+        r.source === "field" && r.inp !== null ? Math.round(r.inp) : "",
+        none || r.cls === null ? "" : Math.round(r.cls * 1000) / 1000,
+        r.tbt === null ? "" : Math.round(r.tbt),
+        r.score === null ? "" : r.score,
+        r.source === "field" ? "Real users" : r.source === "lab" ? "Lab" : "No data"
+      );
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function toCsv(rows) {
+  return rows.map(r => r.map(v => {
+    const s = String(v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(",")).join("\r\n");
+}
+
+/* ===================== RUN CONTROL ===================== */
+let stopController = null;
+
+function setBusy(busy) {
+  $("#runBtn").disabled = busy;
+  $("#stopBtn").disabled = !busy;
+  $("#checkSitemap").disabled = busy;
+  $("#deleteRun").disabled = busy;
+}
+
+function estimateMinutes(checks) {
+  return Math.max(1, Math.round((checks * 25 / PSI_PARALLEL) / 60));
+}
+
+async function startRun() {
+  const key = getKey();
+  const runMsg = $("#runMsg");
+  if (!key) { msg(runMsg, "Add your Google API key in step 1 first.", "error"); $("#apiKey").focus(); return; }
+  persistInputs();
+
+  setBusy(true);
+  msg(runMsg, "Collecting URLs…");
+  let urls = manualUrls();
+  const maps = $("#sitemapList").value.trim();
+  if (maps) {
+    const found = await urlsFromSitemaps(maps, clampLimit());
+    urls = urls.concat(found.urls);
+    if (found.errors.length) msg($("#sitemapMsg"), "Couldn't read: " + found.errors.join(" | "), "error");
+  }
+  urls = [...new Set(urls)];
+  if (!urls.length) {
+    msg(runMsg, "No URLs to test. Add URLs in step 2, or a sitemap that can be read.", "error");
+    setBusy(false);
+    return;
+  }
+
+  const checks = urls.length * 2;
+  const go = await askConfirm({
+    title: "Run speed test?",
+    text: urls.length + " pages will be tested on mobile and desktop (" + checks + " checks).\n\n" +
+      "This takes about " + estimateMinutes(checks) + (estimateMinutes(checks) === 1 ? " minute" : " minutes") +
+      ". Keep this tab open while it runs.",
+    ok: "Start test"
+  });
+  if (!go) {
+    msg(runMsg, "Cancelled.");
+    setBusy(false);
+    return;
+  }
+
+  const run = { id: Date.now().toString(36), startedAt: new Date().toISOString(), finishedAt: null, stopped: false, urls, results: {} };
+  runs.unshift(run);
+  shownRunId = run.id;
+  saveRuns();
+  renderRunSelect();
+  renderTable();
+
+  stopController = new AbortController();
+  const signal = stopController.signal;
+  const items = urls.flatMap(u => DEVICES.map(d => ({ u, d })));
+  let next = 0, done = 0, keyProblem = null;
+  const t0 = Date.now();
+
+  const progress = () => {
+    $("#bar").style.width = (100 * done / items.length).toFixed(1) + "%";
+    const perCheck = done ? (Date.now() - t0) / done : 0;
+    const left = done ? Math.max(1, Math.round(perCheck * (items.length - done) / 60000)) : estimateMinutes(items.length);
+    msg(runMsg, done + " of " + items.length + " checks done · about " + left + " min left");
+  };
+  progress();
+
+  async function worker() {
+    while (!signal.aborted && next < items.length) {
+      const { u, d } = items[next++];
+      try {
+        const r = await checkOne(u, d, key, signal);
+        if (signal.aborted) return;          // stopped while this check ran: discard it
+        (run.results[u] ||= {})[d.crux] = r;
+        done++;
+        saveRuns();
+        progress();
+        scheduleRender();
+      } catch (e) {
+        if (e instanceof KeyError) { keyProblem = e.message; stopController.abort(); return; }
+        if (signal.aborted) return;
+        (run.results[u] ||= {})[d.crux] = { source: "none", lcp: null, inp: null, cls: null, tbt: null, score: null, note: friendlyError(e) };
+        done++;
+        progress();
+        scheduleRender();
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: PSI_PARALLEL }, worker));
+
+  run.finishedAt = new Date().toISOString();
+  run.stopped = done < items.length;
+  saveRuns();
+  renderRunSelect();
+  renderTable();
+  setBusy(false);
+  stopController = null;
+
+  if (keyProblem) msg(runMsg, "Stopped: there's a problem with the API key. " + keyProblem, "error");
+  else if (run.stopped) msg(runMsg, "Stopped after " + done + " of " + items.length + " checks. Results so far are kept.");
+  else msg(runMsg, "Finished: " + items.length + " checks in " + Math.max(1, Math.round((Date.now() - t0) / 60000)) + " min.", "ok");
+}
+
+function stopRun() {
+  if (stopController) {
+    stopController.abort();
+    msg($("#runMsg"), "Stopping… checks already running are discarded.");
+  }
+}
+
+/* ===================== INPUTS ===================== */
+function persistInputs() {
+  store.set("pst_inputs", { urls: $("#urlList").value, maps: $("#sitemapList").value, limit: $("#sitemapLimit").value });
+  if ($("#rememberKey").checked) store.set("pst_key", getKey()); else store.del("pst_key");
+}
+
+function restoreInputs() {
+  const inp = store.get("pst_inputs", null);
+  if (inp) { $("#urlList").value = inp.urls || ""; $("#sitemapList").value = inp.maps || ""; $("#sitemapLimit").value = inp.limit || 100; }
+  const key = store.get("pst_key", "");
+  $("#apiKey").value = key || "";
+  $("#rememberKey").checked = store.get("pst_remember", true);
+}
+
+/* ===================== WIRING ===================== */
+function init() {
+  restoreInputs();
+  renderRunSelect();
+  renderTable();
+
+  $("#toggleKey").addEventListener("click", () => {
+    const k = $("#apiKey");
+    const show = k.type === "password";
+    k.type = show ? "text" : "password";
+    $("#toggleKey").textContent = show ? "Hide" : "Show";
+  });
+  $("#apiKey").addEventListener("change", persistInputs);
+  $("#rememberKey").addEventListener("change", () => { store.set("pst_remember", $("#rememberKey").checked); persistInputs(); });
+  ["#urlList", "#sitemapList", "#sitemapLimit"].forEach(s => $(s).addEventListener("change", persistInputs));
+
+  $("#testKey").addEventListener("click", async () => {
+    const key = getKey(), out = $("#keyMsg");
+    if (!key) { msg(out, "Paste a key first.", "error"); return; }
+    persistInputs();
+    msg(out, "Testing…");
+    try {
+      const sig = new AbortController().signal;
+      await fetchCrux("https://www.google.com/", "PHONE", key, sig);
+      msg(out, "Chrome UX Report API works. Checking PageSpeed Insights…");
+      await fetchPsi("https://www.google.com/", "mobile", key, sig);
+      msg(out, "Key works with both APIs.", "ok");
+    } catch (e) {
+      msg(out, (e instanceof KeyError ? "" : "Test failed: ") + friendlyError(e), "error");
+    }
+  });
+
+  $("#checkSitemap").addEventListener("click", async () => {
+    const text = $("#sitemapList").value.trim(), out = $("#sitemapMsg");
+    if (!text) { msg(out, "Paste a sitemap URL first.", "error"); return; }
+    persistInputs();
+    msg(out, "Reading sitemap…");
+    const { urls, errors } = await urlsFromSitemaps(text, clampLimit());
+    if (!urls.length) { msg(out, "No page URLs found. " + errors.join(" | "), "error"); return; }
+    msg(out, "Found " + urls.length + " pages (limit " + clampLimit() + "). First: " + urls.slice(0, 3).join(", ") +
+      (errors.length ? " | Problems: " + errors.join(" | ") : ""), errors.length ? "error" : "ok");
+  });
+
+  $("#runBtn").addEventListener("click", startRun);
+  $("#stopBtn").addEventListener("click", stopRun);
+
+  $("#runSelect").addEventListener("change", e => { shownRunId = e.target.value; renderTable(); });
+  $("#filter").addEventListener("input", scheduleRender);
+
+  $("#csvBtn").addEventListener("click", () => {
+    const run = currentRun();
+    if (!run) return;
+    const blob = new Blob(["﻿" + toCsv(exportRows(run))], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    const stamp = run.startedAt.slice(0, 16).replace(/[-:T]/g, "");
+    a.href = URL.createObjectURL(blob);
+    a.download = "pagespeed-" + stamp + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
+  $("#copyBtn").addEventListener("click", async () => {
+    const run = currentRun();
+    if (!run) return;
+    const tsv = exportRows(run).map(r => r.join("\t")).join("\n");
+    try { await navigator.clipboard.writeText(tsv); msg($("#resMsg"), "Copied. Paste into Google Sheets with Ctrl + V.", "ok"); }
+    catch { msg($("#resMsg"), "Couldn't copy. Use Export CSV instead.", "error"); }
+  });
+
+  $("#deleteRun").addEventListener("click", async () => {
+    const run = currentRun();
+    if (!run) return;
+    const yes = await askConfirm({
+      title: "Delete this run?",
+      text: "The run from " + fmtDate(run.startedAt) + " (" + run.urls.length + " pages) will be removed from this device. This can't be undone.",
+      ok: "Delete run",
+      danger: true
+    });
+    if (!yes) return;
+    runs = runs.filter(r => r.id !== run.id);
+    shownRunId = runs[0]?.id || null;
+    saveRuns();
+    renderRunSelect();
+    renderTable();
+  });
+
+  window.addEventListener("beforeunload", e => {
+    if (stopController) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // A run left "running" from a closed tab is marked as stopped
+  let fixed = false;
+  for (const r of runs) if (!r.finishedAt) { r.finishedAt = r.startedAt; r.stopped = true; fixed = true; }
+  if (fixed) { saveRuns(); renderRunSelect(); renderTable(); }
+}
+
+init();
