@@ -1,0 +1,12 @@
+# Local Netlify folder (link to your Netlify app, build output)
+.netlify
+
+# Local Claude Code settings
+.claude
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/
