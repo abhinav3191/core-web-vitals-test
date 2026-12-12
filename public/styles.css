@@ -135,6 +135,34 @@ td.n { background: var(--none); color: #777; }
 .sw.g { background: var(--good); } .sw.r { background: var(--bad); } .sw.n { background: var(--none); }
 
 .foot { color: var(--muted); font-size: 13px; padding-bottom: 28px; }
+.foot p { margin: 10px 0 0; }
+.connect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  background: var(--card);
+  border: 1px solid var(--lavender-line);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.li-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #0A66C2;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 7px 14px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.li-btn:hover { background: #004182; }
+.li-btn:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
 
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 760px) { .compare { grid-template-columns: 1fr; } }
