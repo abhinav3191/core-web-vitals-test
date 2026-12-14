@@ -383,6 +383,20 @@ function toCsv(rows) {
   }).join(",")).join("\r\n");
 }
 
+/* ===================== CASE-STUDY POPUP ===================== */
+// Shows once per run: only after 6 s, and only while more than 45 s are left.
+const TOAST_DELAY_MS = 6000;
+const TOAST_MIN_LEFT_MS = 45000;
+const toast = { runId: null, dismissed: false, shown: false };
+
+function toastReset(runId) { Object.assign(toast, { runId, dismissed: false, shown: false }); hideToast(); }
+function showToast() { $("#caseToast").hidden = false; toast.shown = true; }
+function hideToast() { $("#caseToast").hidden = true; }
+function maybeShowToast(elapsedMs, leftMs) {
+  if (toast.shown || toast.dismissed) return;
+  if (elapsedMs >= TOAST_DELAY_MS && leftMs > TOAST_MIN_LEFT_MS) showToast();
+}
+
 /* ===================== RUN CONTROL ===================== */
 let stopController = null;
 
@@ -446,12 +460,19 @@ async function startRun() {
   let next = 0, done = 0, keyProblem = null;
   const t0 = Date.now();
 
+  // Time left in ms: a first estimate until checks finish, then measured speed
+  const leftMs = () => done
+    ? (Date.now() - t0) / done * (items.length - done)
+    : items.length * 25000 / PSI_PARALLEL;
+
   const progress = () => {
     $("#bar").style.width = (100 * done / items.length).toFixed(1) + "%";
-    const perCheck = done ? (Date.now() - t0) / done : 0;
-    const left = done ? Math.max(1, Math.round(perCheck * (items.length - done) / 60000)) : estimateMinutes(items.length);
+    const left = Math.max(1, Math.round(leftMs() / 60000));
     msg(runMsg, done + " of " + items.length + " checks done · about " + left + " min left");
+    maybeShowToast(Date.now() - t0, leftMs());
   };
+  toastReset(run.id);
+  const toastTimer = setTimeout(() => maybeShowToast(Date.now() - t0, leftMs()), TOAST_DELAY_MS);
   progress();
 
   async function worker() {
@@ -477,6 +498,8 @@ async function startRun() {
   }
 
   await Promise.all(Array.from({ length: PSI_PARALLEL }, worker));
+  clearTimeout(toastTimer);
+  hideToast();
 
   run.finishedAt = new Date().toISOString();
   run.stopped = done < items.length;
@@ -556,6 +579,8 @@ function init() {
   });
 
   $("#runBtn").addEventListener("click", startRun);
+  $("#caseClose").addEventListener("click", () => { toast.dismissed = true; hideToast(); });
+  $("#caseLink").addEventListener("click", () => { toast.dismissed = true; setTimeout(hideToast, 300); });
   $("#stopBtn").addEventListener("click", stopRun);
 
   $("#runSelect").addEventListener("change", e => { shownRunId = e.target.value; renderTable(); });
