@@ -350,30 +350,69 @@ function scheduleRender() {
 }
 
 /* ===================== EXPORT ===================== */
-function exportRows(run) {
-  const head = ["Run started", "URL"];
+const SOURCE_LABEL = {
+  field: "Real users (field data)",
+  lab: "Lab test (no real-user data)",
+  none: "No data"
+};
+
+// "2026-12-14 21:30": Excel and Google Sheets read this as a date and time
+function exportDate(iso) {
+  const d = new Date(iso), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+
+// Rows of cells {v: value, c: colour class g/r/n or ""}; first row is the header
+function buildExport(run) {
+  const head = ["Date & Time", "URL"];
   for (const dev of ["Mobile", "Desktop"]) {
-    head.push(dev + " LCP (s)", dev + " INP (ms)", dev + " CLS", dev + " TBT (ms)", dev + " Performance Score", dev + " data");
+    head.push(dev + " LCP (s)", dev + " INP (ms)", dev + " CLS", dev + " TBT (ms)", dev + " Performance Score",
+      dev + " LCP/INP/CLS source");
   }
-  const rows = [head];
+  const rows = [head.map(v => ({ v, c: "" }))];
   for (const u of visibleUrls(run)) {
-    const row = [fmtDate(run.startedAt), u];
+    const row = [{ v: exportDate(run.startedAt), c: "" }, { v: u, c: "" }];
     for (const d of DEVICES) {
       const r = run.results[u][d.crux];
-      if (!r) { row.push("", "", "", "", "", "not tested"); continue; }
+      if (!r) {
+        row.push(...["", "", "", "", ""].map(v => ({ v, c: "n" })), { v: "Not tested", c: "" });
+        continue;
+      }
       const none = r.source === "none";
+      const lcp = none ? null : r.lcp, inp = r.source === "field" ? r.inp : null, cls = none ? null : r.cls;
       row.push(
-        none || r.lcp === null ? "" : Math.round(r.lcp / 100) / 10,
-        r.source === "field" && r.inp !== null ? Math.round(r.inp) : "",
-        none || r.cls === null ? "" : Math.round(r.cls * 1000) / 1000,
-        r.tbt === null ? "" : Math.round(r.tbt),
-        r.score === null ? "" : r.score,
-        r.source === "field" ? "Real users" : r.source === "lab" ? "Lab" : "No data"
+        { v: lcp === null ? "" : Math.round(lcp / 100) / 10, c: status(lcp, 2500, 4000) },
+        { v: inp === null ? "" : Math.round(inp), c: status(inp, 200, 500) },
+        { v: cls === null ? "" : Math.round(cls * 1000) / 1000, c: status(cls, 0.1, 0.25) },
+        { v: r.tbt === null ? "" : Math.round(r.tbt), c: status(r.tbt, 200, 600) },
+        { v: r.score === null ? "" : r.score, c: scoreStatus(r.score) },
+        { v: SOURCE_LABEL[r.source] || "No data", c: "" }
       );
     }
     rows.push(row);
   }
   return rows;
+}
+
+function exportRows(run) {
+  return buildExport(run).map(row => row.map(cell => cell.v));
+}
+
+// HTML table for pasting into Google Sheets / Excel with colours kept
+function exportHtml(run) {
+  const fill = { g: "#D9EAD3", r: "#F4CCCC", n: "#EFEFEF" };
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const [head, ...body] = buildExport(run);
+  const th = head.map(c => '<th style="background:#5509F8;color:#FFFFFF;font-weight:bold;font-family:Barlow,Arial,sans-serif;' +
+    'border:1px solid #D9D9D9;padding:4px 8px;text-align:center">' + esc(c.v) + "</th>").join("");
+  const trs = body.map(row => "<tr>" + row.map((c, i) => {
+    const bg = fill[c.c] ? "background:" + fill[c.c] + ";" : "";
+    const align = i < 2 || i === 7 || i === 13 ? "left" : "center";
+    const bold = i === 6 || i === 12 ? "font-weight:bold;" : "";
+    return '<td style="' + bg + bold + "font-family:Barlow,Arial,sans-serif;border:1px solid #D9D9D9;padding:4px 8px;text-align:" +
+      align + '">' + esc(c.v) + "</td>";
+  }).join("") + "</tr>").join("");
+  return "<table><thead><tr>" + th + "</tr></thead><tbody>" + trs + "</tbody></table>";
 }
 
 function toCsv(rows) {
@@ -602,8 +641,21 @@ function init() {
     const run = currentRun();
     if (!run) return;
     const tsv = exportRows(run).map(r => r.join("\t")).join("\n");
-    try { await navigator.clipboard.writeText(tsv); msg($("#resMsg"), "Copied. Paste into Google Sheets with Ctrl + V.", "ok"); }
-    catch { msg($("#resMsg"), "Couldn't copy. Use Export CSV instead.", "error"); }
+    try {
+      // Rich copy: Google Sheets and Excel keep the header and cell colours
+      if (window.ClipboardItem && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([exportHtml(run)], { type: "text/html" }),
+          "text/plain": new Blob([tsv], { type: "text/plain" })
+        })]);
+      } else {
+        await navigator.clipboard.writeText(tsv);
+      }
+      msg($("#resMsg"), "Copied with colours. Paste into Google Sheets or Excel with Ctrl + V.", "ok");
+    } catch {
+      try { await navigator.clipboard.writeText(tsv); msg($("#resMsg"), "Copied. Paste into Google Sheets with Ctrl + V.", "ok"); }
+      catch { msg($("#resMsg"), "Couldn't copy. Use Export CSV instead.", "error"); }
+    }
   });
 
   $("#deleteRun").addEventListener("click", async () => {
