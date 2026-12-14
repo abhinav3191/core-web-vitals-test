@@ -6,44 +6,54 @@ Tests Core Web Vitals for many pages at once, in the browser:
 - A Lighthouse lab test on every page for TBT and the Performance Score (PageSpeed Insights API)
 - Lab LCP and CLS for pages without real-user data
 - URLs from a list or an XML sitemap (index files and .xml.gz supported)
-- Last 10 runs saved in the browser, CSV export and "Copy for Sheets"
+- Last 10 runs saved in the browser, CSV export and "Copy for Sheets" (with colours)
 
 Each user pastes their own Google API key. It stays in their browser and is sent only to Google's APIs.
+
+The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `main` updates both.
+
+| Host | Live address |
+| --- | --- |
+| Netlify | https://core-web-vitals-test.netlify.app |
+| Cloudflare Pages | https://core-web-vitals-test.pages.dev (once connected) |
 
 ## Files
 
 | Path | What it is |
 | --- | --- |
-| `public/` | The site: `index.html`, `styles.css`, `app.js`, `favicon.svg` |
-| `netlify/functions/sitemap.mjs` | Reads sitemaps server-side (browsers can't, because of CORS). Served at `/api/sitemap`. |
-| `netlify.toml` | Publish folder, functions folder and security headers |
+| `public/` | The site: `index.html`, `styles.css`, `app.js`, logo, favicon |
+| `public/_headers` | Security headers, read by both Netlify and Cloudflare |
+| `shared/sitemap-core.mjs` | The sitemap reader logic (browsers can't read most sitemaps because of CORS), shared by both hosts |
+| `netlify/functions/sitemap.mjs` | Netlify wrapper: serves the reader at `/api/sitemap` |
+| `functions/api/sitemap.js` | Cloudflare Pages wrapper: serves the reader at `/api/sitemap` |
+| `netlify.toml` | Netlify settings: publish folder and functions folder |
 
 ## Deploy
 
-The sitemap reader is a Netlify Function, so deploy with the **Netlify CLI** or **Git**. Netlify Drop (drag-and-drop) publishes only the static files: the tool works, but sitemaps won't.
+### Netlify (connected to GitHub)
 
-### Option A: Netlify CLI (quickest)
+Every push to `main` deploys automatically. On the Free plan each production deploy uses 15 of the 300 monthly credits, so bundle changes into fewer pushes.
 
-Needs Node.js 18 or newer. In a terminal, from this folder:
+Manual deploy, if ever needed (Node.js 18+, from this folder):
 
 ```
-npx netlify-cli login
 npx netlify-cli deploy --prod
 ```
 
-`login` opens Netlify in your browser to sign in. On the first `deploy`, choose **Create & configure a new site**, pick your team, and give it a name (e.g. `pagespeed-test`). The publish directory comes from `netlify.toml`. The command prints the live URL.
+### Cloudflare Pages (first-time setup)
 
-To redeploy after changes, run `npx netlify-cli deploy --prod` again.
+1. Sign in at https://dash.cloudflare.com (free account).
+2. **Workers & Pages > Create > Pages > Connect to Git**, authorize GitHub (choose only this repository) and pick `core-web-vitals-test`.
+3. Build settings: **Framework preset** None, **Build command** empty, **Build output directory** `public`. Leave the root directory empty.
+4. **Save and Deploy**. Cloudflare picks up `functions/` automatically for the sitemap reader.
 
-### Option B: Git
-
-Push this folder to a GitHub repository, then in Netlify: **Add new site > Import an existing project**, pick the repo, and deploy. Netlify reads `netlify.toml`, so there are no build settings to fill in.
+After that, every push to `main` deploys to Cloudflare too.
 
 ## API key
 
-Users need a Google API key with **Chrome UX Report API** and **PageSpeed Insights API** enabled. The "How to get a free key" box on the page walks through it.
+Users need a Google API key with **Chrome UX Report API** and **PageSpeed Insights API** enabled. The "How to get a free key" box on the page walks through it and shows the address of whichever copy is open.
 
-For a key used only with this site, set its Application restrictions to **Websites** and add the site address (e.g. `https://pagespeed-test.netlify.app/*`). Keys used by the Google Sheets version must stay on **None**, because Apps Script has no website address, so use a separate key for each.
+For a key used only with this tool, set its Application restrictions to **Websites** and add the address you use, e.g. `https://core-web-vitals-test.netlify.app/*` and/or `https://core-web-vitals-test.pages.dev/*`. Keys used by the Google Sheets version must stay on **None**, because Apps Script has no website address, so use a separate key for each.
 
 ## Limits
 

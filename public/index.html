@@ -37,7 +37,7 @@
           <li>Choose a project with the project picker (top left), or click New Project to create one.</li>
           <li>Menu (☰) &gt; APIs &amp; Services &gt; Library: enable <strong>Chrome UX Report API</strong> and <strong>PageSpeed Insights API</strong>.</li>
           <li>APIs &amp; Services &gt; Credentials &gt; Create credentials &gt; API key. Copy it.</li>
-          <li>Edit the key: under API restrictions, tick only those two APIs. Under Application restrictions, choose <strong>Websites</strong> and add this site's address (e.g. <code>https://core-web-vitals-test.netlify.app/*</code>).</li>
+          <li>Edit the key: under API restrictions, tick only those two APIs. Under Application restrictions, choose <strong>Websites</strong> and add this site's address: <code id="siteAddress">https://core-web-vitals-test.netlify.app/*</code>. Using both the Netlify and Cloudflare versions? Add both addresses to the same key.</li>
           <li>Wait about 5 minutes, then paste the key above and click Test key.</li>
         </ol>
         <p class="hint">The key stays in your browser. It is sent only to Google's APIs, never to this site.</p>

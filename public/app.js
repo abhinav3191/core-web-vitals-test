@@ -576,6 +576,9 @@ function restoreInputs() {
 
 /* ===================== WIRING ===================== */
 function init() {
+  // Key setup steps show the address this copy of the site is served from
+  // (Netlify or Cloudflare Pages), for the key's Websites restriction.
+  if (/^https?:$/.test(location.protocol)) $("#siteAddress").textContent = location.origin + "/*";
   restoreInputs();
   renderRunSelect();
   renderTable();
