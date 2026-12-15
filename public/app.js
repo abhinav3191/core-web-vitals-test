@@ -209,10 +209,10 @@ async function checkOne(url, device, key, signal) {
 async function readSitemapFile(url) {
   let res;
   try { res = await fetch(SITEMAP_API + "?url=" + encodeURIComponent(url)); }
-  catch { throw new Error("Couldn't reach the sitemap reader. It needs this site's Netlify Function (deploy with the Netlify CLI or Git, not drag-and-drop)."); }
+  catch { throw new Error("Couldn't reach the sitemap reader. Check your connection and try again."); }
   let body = null;
   try { body = await res.json(); } catch { /* not JSON */ }
-  if (!body) throw new Error("The sitemap reader isn't available here. Deploy with the Netlify CLI or Git so the function is included.");
+  if (!body) throw new Error("The sitemap reader isn't available here. Paste the page URLs instead.");
   if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
   return body;   // {type: "index"|"urlset", locs: [...]}
 }
@@ -577,7 +577,7 @@ function restoreInputs() {
 /* ===================== WIRING ===================== */
 function init() {
   // Key setup steps show the address this copy of the site is served from
-  // (Netlify or Cloudflare Pages), for the key's Websites restriction.
+  // (Cloudflare Pages), for the key's Websites restriction.
   if (/^https?:$/.test(location.protocol)) $("#siteAddress").textContent = location.origin + "/*";
   restoreInputs();
   renderRunSelect();

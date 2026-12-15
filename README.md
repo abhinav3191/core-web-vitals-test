@@ -25,6 +25,7 @@ The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `m
 | `public/_headers` | Security headers, read by both Netlify and Cloudflare |
 | `shared/sitemap-core.mjs` | The sitemap reader logic (browsers can't read most sitemaps because of CORS), shared by both hosts |
 | `netlify/functions/sitemap.mjs` | Netlify wrapper: serves the reader at `/api/sitemap` |
+| `public/theme.css`, `public/kit/theme-core.js`, `public/kit/theme-switch.js` | Light/dark mode: glass switch (adapted from the Eclipse UI kit to work with the site's CSP), circle reveal, and the dark theme on the Botpresso brand palette |
 | `functions/api/sitemap.js` | Cloudflare Pages wrapper: serves the reader at `/api/sitemap` |
 | `public/robots.txt`, `public/sitemap.xml`, `public/404.html`, `public/og-image.png` | SEO: crawl rules, sitemap, real 404 page, link-preview image |
 | `netlify.toml` | Netlify settings: publish folder and functions folder |

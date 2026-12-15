@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-ec-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
   <meta name="description" content="Free Core Web Vitals test for many pages at once. Check LCP, INP, CLS and page speed for a URL list or sitemap, with real-user CrUX and Lighthouse lab data.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="google-site-verification" content="qdSjhHu3VKi5ApPyt59GtfKH-BtHwMQ8RjaI4bZ9xoo">
-  <!-- One address for Google: the Netlify copy points here too, so the two don't compete -->
+  <!-- One address for Google (the old Netlify address 301-redirects here) -->
   <link rel="canonical" href="https://core-web-vitals-test.pages.dev/">
   <meta name="theme-color" content="#5509F8">
 
@@ -54,12 +54,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme.css">
+  <script src="kit/theme-core.js"></script>
+  <script defer src="kit/theme-switch.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="wrap">
+    <div class="wrap topbar-row">
+      <div class="topbar-text">
       <h1>Core Web Vitals Test &amp; Bulk Page Speed Checker</h1>
       <p>Check Core Web Vitals (LCP, INP, CLS) and page speed for many pages at once, free: real-user data from Chrome UX Report, plus a Lighthouse lab test on every page, on mobile and desktop.</p>
+      </div>
+      <ec-theme-switch aria-label="Dark mode"></ec-theme-switch>
     </div>
   </header>
 
@@ -81,7 +87,7 @@
           <li>Choose a project with the project picker (top left), or click New Project to create one.</li>
           <li>Menu (☰) &gt; APIs &amp; Services &gt; Library: enable <strong>Chrome UX Report API</strong> and <strong>PageSpeed Insights API</strong>.</li>
           <li>APIs &amp; Services &gt; Credentials &gt; Create credentials &gt; API key. Copy it.</li>
-          <li>Edit the key: under API restrictions, tick only those two APIs. Under Application restrictions, choose <strong>Websites</strong> and add this site's address: <code id="siteAddress">https://core-web-vitals-test.netlify.app/*</code>. Using both the Netlify and Cloudflare versions? Add both addresses to the same key.</li>
+          <li>Edit the key: under API restrictions, tick only those two APIs. Under Application restrictions, choose <strong>Websites</strong> and add this site's address: <code id="siteAddress">https://core-web-vitals-test.pages.dev/*</code>.</li>
           <li>Wait about 5 minutes, then paste the key above and click Test key.</li>
         </ol>
         <p class="hint">The key stays in your browser. It is sent only to Google's APIs, never to this site.</p>

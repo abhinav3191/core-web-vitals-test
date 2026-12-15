@@ -1,0 +1,154 @@
+/* =========================================================
+   Light/dark theme: glass switch (Eclipse UI) + Botpresso dark palette
+   ========================================================= */
+
+/* overflow: clip (not hidden): hidden lets the browser scroll the header sideways when the switch takes focus */
+.topbar { position: relative; overflow: hidden; overflow: clip; isolation: isolate; }
+.topbar > .wrap { position: relative; z-index: 1; }   /* keep header text above the satin layer */
+.topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.topbar-text { min-width: 0; }
+/* Size: the pill now fills its own box (height follows the 1136:490 shape) */
+.topbar ec-theme-switch { flex: none; width: 80px; }
+/* Recolour the bronze/champagne glass to the brand purple: neutrals stay neutral,
+   the warm golds turn lavender/violet. */
+.topbar ec-theme-switch { filter: hue-rotate(218deg) saturate(1.35); transition: filter 1.4s ease; }
+/* Light mode: the pearl glass is nearly colourless, so give it a tone first (sepia),
+   then turn that tone violet so it sits on the purple header like tinted glass. */
+:root[data-ec-theme="light"] .topbar ec-theme-switch { filter: sepia(.75) hue-rotate(212deg) saturate(3.2) brightness(.9) contrast(1.05); }
+@media (max-width: 560px) {
+  .topbar-row { flex-direction: column; align-items: stretch; gap: 0; }
+  .topbar ec-theme-switch { order: -1; align-self: flex-end; width: 68px; margin-bottom: 6px; }
+}
+
+/* Slow motion, like the video: the lens takes about 2.8 s (switch rate 1.6),
+   and the circle reveal is stretched to land with it. */
+:root { --ec-reveal-time: 1500ms; }
+:root[data-ec-shifting=glass]::view-transition-new(root) { animation-delay: 520ms; }
+:root[data-ec-shifting=glass][data-ec-theme=light]::view-transition-new(root) { animation-delay: 900ms; }
+
+/* Circle reveal of the new theme (from Eclipse UI's eclipse.css) */
+/* Theme reveal. The browser composites the two page states while the glass
+   control keeps moving on its own layer. Other view transitions are untouched. */
+:root[data-ec-shifting] [data-ec-origin] { view-transition-name:ec-origin }
+:root[data-ec-shifting]::view-transition { pointer-events:none }
+:root[data-ec-shifting]::view-transition-old(root),
+:root[data-ec-shifting]::view-transition-new(root),
+:root[data-ec-shifting]::view-transition-new(ec-origin) {
+  animation:none; mix-blend-mode:normal;
+}
+:root[data-ec-shifting]::view-transition-old(ec-origin) { animation:none; opacity:0 }
+:root[data-ec-shifting]::view-transition-new(root) {
+  animation:ec-eclipse var(--ec-reveal-time) cubic-bezier(.25,.06,.22,1) both;
+}
+:root[data-ec-shifting=glass]::view-transition-new(root) { animation-delay:220ms }
+:root[data-ec-shifting=glass][data-ec-theme=light]::view-transition-new(root) { animation-delay:390ms }
+@keyframes ec-eclipse {
+  from { clip-path:circle(0 at var(--ec-origin)) }
+  to { clip-path:circle(var(--ec-reach) at var(--ec-origin)) }
+}
+
+/* Browser address-bar colour (theme-core.js copies --ec-bg into <meta name="theme-color">) */
+:root { --ec-bg: #5509F8; }
+:root[data-ec-theme="dark"] { --ec-bg: #130C2A; }
+
+/* =========================================================
+   Header backgrounds: brand purple (light) / brand satin (dark)
+   Brand palette: Accent #5100D4 · Secondary #FF1BC:root[data-ec-theme="dark"] · Black #130C2A
+   Tertiary #04B8F1 · Alt 1 #EAD94C · Alt 2 #29EFE3
+   ========================================================= */
+.topbar::before {
+  content: ""; position: absolute; inset: -40%; z-index: 0; opacity: 0;
+  background:
+    radial-gradient(36% 62% at 16% 80%, rgba(81, 0, 212, .70), rgba(81, 0, 212, 0) 70%),     /* Accent */
+    radial-gradient(26% 48% at 84% 16%, rgba(255, 27, 205, .26), rgba(255, 27, 205, 0) 70%),  /* Secondary */
+    radial-gradient(22% 40% at 62% 96%, rgba(4, 184, 241, .16), rgba(4, 184, 241, 0) 70%),    /* Tertiary */
+    linear-gradient(118deg, rgba(255, 255, 255, 0) 38%, rgba(230, 215, 255, .10) 47%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(160deg, #1B1240 0%, #130C2A 50%, #0B0719 100%);                         /* Black */
+  transition: opacity .6s ease;
+  animation: satin-drift 18s ease-in-out infinite alternate;
+}
+:root[data-ec-theme="dark"] .topbar::before { opacity: 1; }
+@keyframes satin-drift {
+  0% { transform: translate3d(-4%, -2%, 0) rotate(0deg); }
+  100% { transform: translate3d(4%, 3%, 0) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) { .topbar::before { animation: none; } }
+
+/* =========================================================
+   Dark theme, built on the Botpresso brand palette
+   ========================================================= */
+:root[data-ec-theme="dark"] {
+  color-scheme: dark;
+  --purple: #5100D4;          /* Accent */
+  --purple-dark: #6A1BFF;
+  --lavender: rgba(169, 139, 255, .12);
+  --lavender-line: rgba(255, 255, 255, .08);
+  --ink: #F1EEFA;
+  --muted: #A9A3C4;
+  --bg: #130C2A;              /* Brand black */
+  --card: #1C1438;
+  --good: rgba(41, 239, 227, .14);   /* Alt 2 teal */
+  --bad: rgba(255, 27, 205, .17);    /* Secondary magenta */
+  --none: rgba(255, 255, 255, .04);
+  --danger: #FF6FA8;
+  accent-color: #5100D4;
+}
+:root[data-ec-theme="dark"] body {
+  background:
+    radial-gradient(70% 45% at 50% -12%, rgba(81, 0, 212, .22), rgba(0, 0, 0, 0) 70%) no-repeat,
+    var(--bg);
+}
+:root[data-ec-theme="dark"] .card, :root[data-ec-theme="dark"] .connect {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, 0) 120px), var(--card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(5, 2, 15, .35);
+}
+/* headings and links: lighter Accent, Tertiary blue links */
+:root[data-ec-theme="dark"] .card h2, :root[data-ec-theme="dark"] summary, :root[data-ec-theme="dark"] .modal-box h3 { color: #B79BFF; }
+:root[data-ec-theme="dark"] .cs-title { color: #FF7BE0; }
+:root[data-ec-theme="dark"] a:not(.btn):not(.li-btn):not(.brand-logo) { color: #4FCDF7; }
+:root[data-ec-theme="dark"] tbody td.url a { color: #4FCDF7; }
+
+:root[data-ec-theme="dark"] .btn.primary { background: #5100D4; box-shadow: 0 6px 20px rgba(81, 0, 212, .5); }
+:root[data-ec-theme="dark"] .btn.primary:hover:not(:disabled) { background: #6A1BFF; }
+:root[data-ec-theme="dark"] .btn.secondary { color: #D3C4FF; background: rgba(169, 139, 255, .13); }
+:root[data-ec-theme="dark"] .btn.secondary:hover:not(:disabled) { background: rgba(169, 139, 255, .22); }
+:root[data-ec-theme="dark"] .btn.danger { background: rgba(255, 27, 205, .12); color: #FF8FDF; }
+:root[data-ec-theme="dark"] .btn.ghost { border-color: rgba(255, 255, 255, .16); }
+:root[data-ec-theme="dark"] input:focus, :root[data-ec-theme="dark"] textarea:focus, :root[data-ec-theme="dark"] select:focus, :root[data-ec-theme="dark"] .btn:focus-visible { outline-color: #FF1BCD; }
+
+:root[data-ec-theme="dark"] input[type=password], :root[data-ec-theme="dark"] input[type=text], :root[data-ec-theme="dark"] input[type=search],
+:root[data-ec-theme="dark"] input[type=number], :root[data-ec-theme="dark"] textarea, :root[data-ec-theme="dark"] select {
+  background: #0F0A22; border-color: rgba(255, 255, 255, .13);
+}
+:root[data-ec-theme="dark"] ::placeholder { color: #6E678C; }
+:root[data-ec-theme="dark"] code { background: rgba(169, 139, 255, .14); color: #DCD0FF; }
+:root[data-ec-theme="dark"] .runbar .progress { background: rgba(255, 255, 255, .08); }
+:root[data-ec-theme="dark"] .runbar .bar { background: linear-gradient(90deg, #5100D4, #FF1BCD); }
+:root[data-ec-theme="dark"] .hint.ok { color: #29EFE3; }
+
+/* results table: teal = good, magenta = needs work */
+:root[data-ec-theme="dark"] .tablewrap { border-color: rgba(255, 255, 255, .09); }
+:root[data-ec-theme="dark"] thead th { background: #5100D4; border-color: rgba(255, 255, 255, .16); }
+:root[data-ec-theme="dark"] tbody td { border-color: rgba(255, 255, 255, .06); }
+:root[data-ec-theme="dark"] td.g { color: #9BF8F2; }
+:root[data-ec-theme="dark"] td.r { color: #FFA3E9; }
+:root[data-ec-theme="dark"] td.n { color: #8A84A6; }
+:root[data-ec-theme="dark"] .sw { border-color: rgba(255, 255, 255, .18); }
+
+/* field vs lab explainer: Alt 2 teal = field, Tertiary blue = lab, Alt 1 yellow = takeaway */
+:root[data-ec-theme="dark"] .pane.field { background: rgba(41, 239, 227, .06); border-color: rgba(41, 239, 227, .25); }
+:root[data-ec-theme="dark"] .pane.lab { background: rgba(4, 184, 241, .07); border-color: rgba(4, 184, 241, .28); }
+:root[data-ec-theme="dark"] .field .tag { background: rgba(41, 239, 227, .16); color: #9BF8F2; }
+:root[data-ec-theme="dark"] .lab .tag { background: rgba(4, 184, 241, .18); color: #8FDDFA; }
+:root[data-ec-theme="dark"] .takeaway { background: rgba(234, 217, 76, .09); border-left-color: #EAD94C; }
+
+/* popup + confirm box */
+:root[data-ec-theme="dark"] .cs-toast, :root[data-ec-theme="dark"] .modal-box {
+  background: #1E1640; border-color: rgba(255, 255, 255, .09); box-shadow: 0 20px 50px rgba(0, 0, 0, .6);
+}
+:root[data-ec-theme="dark"] .cs-toast { border-top-color: #FF1BCD; }
+:root[data-ec-theme="dark"] .cs-close:hover { background: rgba(255, 255, 255, .08); }
+:root[data-ec-theme="dark"] .modal { background: rgba(6, 3, 16, .66); }
+
+/* footer: the purple wordmark gets a soft light chip so it stays readable */
+:root[data-ec-theme="dark"] .brand-logo { background: #F3EFFF; padding: 6px 10px 2px; border-radius: 8px; }
