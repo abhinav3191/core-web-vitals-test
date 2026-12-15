@@ -135,6 +135,9 @@ td.n { background: var(--none); color: #777; }
 .sw.g { background: var(--good); } .sw.r { background: var(--bad); } .sw.n { background: var(--none); }
 
 .foot { color: var(--muted); font-size: 13px; padding-bottom: 28px; }
+.notfound { text-align: center; padding: 32px 18px; }
+.notfound p { margin: 0 0 16px; }
+a.btn { display: inline-block; text-decoration: none; }
 .foot p { margin: 10px 0 0; }
 .connect {
   display: flex;

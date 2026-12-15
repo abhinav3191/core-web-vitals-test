@@ -15,7 +15,7 @@ The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `m
 | Host | Live address |
 | --- | --- |
 | Netlify | https://core-web-vitals-test.netlify.app |
-| Cloudflare Pages | https://core-web-vitals-test.pages.dev (once connected) |
+| Cloudflare Pages (main, canonical) | https://core-web-vitals-test.pages.dev |
 
 ## Files
 
@@ -26,6 +26,7 @@ The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `m
 | `shared/sitemap-core.mjs` | The sitemap reader logic (browsers can't read most sitemaps because of CORS), shared by both hosts |
 | `netlify/functions/sitemap.mjs` | Netlify wrapper: serves the reader at `/api/sitemap` |
 | `functions/api/sitemap.js` | Cloudflare Pages wrapper: serves the reader at `/api/sitemap` |
+| `public/robots.txt`, `public/sitemap.xml`, `public/404.html`, `public/og-image.png` | SEO: crawl rules, sitemap, real 404 page, link-preview image |
 | `netlify.toml` | Netlify settings: publish folder and functions folder |
 
 ## Deploy
@@ -43,11 +44,16 @@ npx netlify-cli deploy --prod
 ### Cloudflare Pages (first-time setup)
 
 1. Sign in at https://dash.cloudflare.com (free account).
-2. **Workers & Pages > Create > Pages > Connect to Git**, authorize GitHub (choose only this repository) and pick `core-web-vitals-test`.
-3. Build settings: **Framework preset** None, **Build command** empty, **Build output directory** `public`. Leave the root directory empty.
-4. **Save and Deploy**. Cloudflare picks up `functions/` automatically for the sitemap reader.
+2. **Workers & Pages > Create application**, then use the small link at the bottom to continue to **Pages** (the main menu creates Workers instead), then **Import an existing Git repository**.
+3. Authorize GitHub (choose only this repository), pick `core-web-vitals-test`, **Begin setup**.
+4. Build settings: **Framework preset** None, **Build command** empty, **Build output directory** `public`.
+5. **Save and Deploy**. Cloudflare picks up `functions/` automatically for the sitemap reader.
 
 After that, every push to `main` deploys to Cloudflare too.
+
+### SEO
+
+`https://core-web-vitals-test.pages.dev/` is the canonical address. Both copies carry `<link rel="canonical">` pointing there, and `netlify.toml` 301-redirects every visit to the Netlify address to the same path on pages.dev, so Google and visitors end up on one URL. If the tool moves to a custom domain, update the canonical, `og:url`, `og:image`, `twitter:image` and JSON-LD `url` in `index.html`, plus `robots.txt` and `sitemap.xml`.
 
 ## API key
 

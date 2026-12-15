@@ -6,3 +6,12 @@
   node_bundler = "esbuild"
 
 # Security headers live in public/_headers so Netlify and Cloudflare Pages share them.
+
+# SEO: send every visit to the Netlify address to the same path on the main
+# (canonical) Cloudflare address with a permanent 301 redirect. Only matches the
+# netlify.app hostname, so Netlify deploy previews still work. Cloudflare ignores this file.
+[[redirects]]
+  from = "https://core-web-vitals-test.netlify.app/*"
+  to = "https://core-web-vitals-test.pages.dev/:splat"
+  status = 301
+  force = true

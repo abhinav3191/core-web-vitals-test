@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://core-web-vitals-test.pages.dev/sitemap.xml
