@@ -1,3 +1,9 @@
+/* Until Barlow loads: system fonts scaled to Barlow's width, so text doesn't re-wrap when it arrives */
+@font-face { font-family: "Barlow Arial"; font-weight: 400 500; size-adjust: 95.4%; src: local("Arial"), local("Liberation Sans"), local("Arimo"); }
+@font-face { font-family: "Barlow Arial"; font-weight: 600 700; size-adjust: 90.9%; src: local("Arial Bold"), local("Liberation Sans Bold"), local("Arimo Bold"); }
+@font-face { font-family: "Barlow Roboto"; font-weight: 400 500; size-adjust: 95%; src: local("Roboto"); }
+@font-face { font-family: "Barlow Roboto"; font-weight: 600 700; size-adjust: 96.7%; src: local("Roboto Bold"); }
+
 :root {
   color-scheme: light;
   --purple: #5509F8;
@@ -20,7 +26,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: Barlow, Arial, sans-serif;
+  font-family: Barlow, "Barlow Arial", "Barlow Roboto", Arial, sans-serif;
   font-size: 15px;
   line-height: 1.5;
 }
@@ -90,7 +96,7 @@ input:focus, textarea:focus, select:focus, .btn:focus-visible { outline: 2px sol
 .free-note[hidden] { display: none; }
 .free-note strong, .free-note span { display: block; }
 .free-note span { color: var(--muted); font-size: 13px; margin-top: 2px; }
-.free-note span[hidden] { display: none; }
+.free-note.pending strong { visibility: hidden; }   /* keeps the space until the count arrives */
 #botCheck:not(:empty) { margin-top: 8px; }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .hint.error { color: var(--danger); }
@@ -131,10 +137,8 @@ tbody td {
 }
 tbody td.url { font-size: 14px; font-weight: 400; text-align: left; white-space: normal; word-break: break-all; padding-left: 12px; min-width: 300px; }
 tbody td.url a { color: #1155cc; }
-/* Field = solid, Lab = tinted: no green or red, which mean good / needs work */
-.pill { display: inline-block; min-width: 46px; padding: 1px 9px; border-radius: 10px; }
-.pill.field { background: var(--purple); color: #fff; }
-.pill.lab { background: var(--lavender); color: var(--purple); }
+/* Field / Lab: same look as the column headings */
+tbody td.src { background: var(--purple); color: #fff; border-color: rgba(255,255,255,.35); }
 td.g { background: var(--good); }
 td.r { background: var(--bad); }
 td.n { background: var(--none); color: #777; }

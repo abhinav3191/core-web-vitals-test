@@ -137,10 +137,10 @@ function renderFree() {
   $("#keyOptional").hidden = !left;
   $("#freeNote").hidden = !on;
   if (!on) return;
+  $("#freeNote").classList.remove("pending");
   $("#freeText").textContent = left
     ? "No API key? You have " + left + " free " + (left === 1 ? "run" : "runs") + " left, up to " + free.maxPages + " pages each. Leave the key box empty to use one."
     : "You've used your " + free.limit + " free runs. Add your own Google API key to keep testing. It's free too.";
-  $("#freePrivacy").hidden = !left;
 }
 
 function freeCall(action, body, signal) {
@@ -355,13 +355,9 @@ function cell(text, cls, extra) {
 
 // Field / Lab label: where this row's LCP, INP and CLS come from
 function sourceCell(r, title) {
-  const td = cell("", r.source === "none" ? "n" : "src");
-  if (r.source === "none") { td.textContent = "–"; return td; }
-  const pill = document.createElement("span");
-  pill.className = "pill " + r.source;
-  pill.textContent = r.source === "field" ? "Field" : "Lab";
+  if (r.source === "none") return cell("–", "n");
+  const td = cell(SOURCE_LABEL[r.source], "src");
   td.title = title;
-  td.appendChild(pill);
   return td;
 }
 
@@ -434,7 +430,7 @@ function scheduleRender() {
 }
 
 /* ===================== EXPORT ===================== */
-const SOURCE_LABEL = { field: "Field", lab: "Lab", none: "No data" };
+const SOURCE_LABEL = { field: "Field Data", lab: "Lab Data", none: "No data" };
 
 // "2026-12-14 21:30": Excel and Google Sheets read this as a date and time
 function exportDate(iso) {

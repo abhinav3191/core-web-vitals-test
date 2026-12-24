@@ -71,9 +71,9 @@
   <main class="wrap">
     <section class="card" aria-labelledby="key-h">
       <h2 id="key-h">1. Your Google API key<span id="keyOptional" hidden> (optional)</span></h2>
-      <div class="free-note" id="freeNote" hidden>
-        <strong id="freeText"></strong>
-        <span id="freePrivacy">Free runs send your page URLs to Google through this site. It doesn't save your URLs or results, only a scrambled form of your IP address to count runs.</span>
+      <div class="free-note pending" id="freeNote">
+        <strong id="freeText">No API key? You have 10 free runs left, up to 10 pages each. Leave the key box empty to use one.</strong>
+        <span>Free runs send your page URLs to Google through this site. It doesn't save your URLs or results, only a scrambled form of your IP address to count runs.</span>
       </div>
       <div class="row">
         <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste your API key" aria-label="Google API key">
@@ -166,7 +166,7 @@
       <details>
         <summary>What the numbers mean</summary>
         <ul>
-          <li><strong>Data source</strong>: where LCP, INP and CLS come from. <strong>Field</strong> = real Chrome users, <strong>Lab</strong> = one Lighthouse test. TBT and Performance Score are always lab data. Tick "Lab data only" before a run to use lab data for every page.</li>
+          <li><strong>Data source</strong>: where LCP, INP and CLS come from. <strong>Field Data</strong> = real Chrome users, <strong>Lab Data</strong> = one Lighthouse test. TBT and Performance Score are always lab data. Tick "Lab data only" before a run to use lab data for every page.</li>
           <li><strong>LCP, INP, CLS</strong>: real Chrome users over the last 28 days (75th percentile), when the page has enough traffic. Otherwise LCP and CLS come from one Lighthouse lab test, and INP shows "–" because a lab test can't measure clicks.</li>
           <li><strong>TBT</strong>: Total Blocking Time from the lab test, for every page. The closest lab signal to INP. Good ≤ 200 ms.</li>
           <li><strong>Performance Score</strong>: Lighthouse score (0–100) from one lab test. Green at 90+. It varies run to run and is not a ranking factor.</li>

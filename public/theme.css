@@ -8,7 +8,7 @@
 .topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .topbar-text { min-width: 0; }
 /* Size: the pill now fills its own box (height follows the 1136:490 shape) */
-.topbar ec-theme-switch { flex: none; width: 80px; }
+.topbar ec-theme-switch { flex: none; width: 80px; display: block; aspect-ratio: 1136 / 490; }   /* holds its space before the script loads */
 /* Recolour the bronze/champagne glass to the brand purple: neutrals stay neutral,
    the warm golds turn lavender/violet. */
 .topbar ec-theme-switch { filter: hue-rotate(218deg) saturate(1.35); transition: filter 1.4s ease; }
@@ -133,7 +133,6 @@
 :root[data-ec-theme="dark"] td.g { color: #9BF8F2; }
 :root[data-ec-theme="dark"] td.r { color: #FFA3E9; }
 :root[data-ec-theme="dark"] td.n { color: #8A84A6; }
-:root[data-ec-theme="dark"] .pill.lab { color: #D3C4FF; }
 :root[data-ec-theme="dark"] .sw { border-color: rgba(255, 255, 255, .18); }
 
 /* field vs lab explainer: Alt 2 teal = field, Tertiary blue = lab, Alt 1 yellow = takeaway */
