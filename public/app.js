@@ -9,6 +9,7 @@ const DEVICES = [
 const CRUX_URL = "https://chromeuxreport.googleapis.com/v1/records:queryRecord";
 const PSI_URL = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed";
 const SITEMAP_API = "/api/sitemap";
+const FREE_API = "/api/free/";     // free runs on the site's own key (Cloudflare only)
 const CRUX_GAP_MS = 450;          // CrUX allows 150 requests/minute
 const PSI_PARALLEL = 8;           // lab tests running at the same time
 const PSI_TIMEOUT_MS = 120000;
@@ -118,7 +119,74 @@ function isKeyProblem(code, text) {
   return (code === 400 || code === 403) && /api key|api_key|permission|not been used|disabled|blocked|referer/i.test(text);
 }
 
+/* ===================== FREE RUNS ===================== */
+// {left, limit, resetDays, maxPages, siteKey}, or null when free runs are off
+let free = null, freeReady = Promise.resolve();
+
+async function loadFree() {
+  try {
+    const res = await fetch(FREE_API + "status", { signal: AbortSignal.timeout(8000) });
+    const s = res.ok ? await res.json() : null;
+    free = s?.enabled ? s : null;
+  } catch { free = null; }
+  renderFree();
+}
+
+function renderFree() {
+  const on = !!free, left = free?.left || 0;
+  $("#keyOptional").hidden = !left;
+  $("#freeNote").hidden = !on;
+  if (!on) return;
+  $("#freeText").textContent = left
+    ? "No API key? You have " + left + " free " + (left === 1 ? "run" : "runs") + " left, up to " + free.maxPages + " pages each. Leave the key box empty to use one."
+    : "You've used your " + free.limit + " free runs. Add your own Google API key to keep testing. It's free too.";
+  $("#freePrivacy").hidden = !left;
+}
+
+function freeCall(action, body, signal) {
+  return fetch(FREE_API + action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+}
+
+// Cloudflare's bot check. Usually invisible; loaded only when a free run starts.
+let botWidget = null, botDone = null;
+async function botToken(siteKey) {
+  if (!window.turnstile) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.onload = resolve;
+      s.onerror = () => { s.remove(); reject(new Error("The bot check couldn't load. Turn off your ad or script blocker for this site, or add your own API key.")); };
+      document.head.appendChild(s);
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const bad = () => reject(new Error("The bot check didn't finish. Reload the page and try again."));
+    botDone = { resolve, bad };
+    if (botWidget === null) {
+      botWidget = turnstile.render("#botCheck", {
+        sitekey: siteKey, execution: "execute", appearance: "interaction-only",
+        callback: t => botDone.resolve(t),
+        "error-callback": () => { botDone.bad(); return true; },
+        "timeout-callback": () => botDone.bad()
+      });
+    } else turnstile.reset(botWidget);
+    turnstile.execute(botWidget);
+  });
+}
+
+// Uses up one free run; returns the access object the checks run with
+async function startFreeRun(urls) {
+  const token = free.siteKey ? await botToken(free.siteKey) : null;
+  const res = await freeCall("start", { urls, token }, AbortSignal.timeout(30000));
+  if (!res.ok) { const text = await readError(res); await loadFree(); throw new Error(text); }
+  const { run, left } = await res.json();
+  free.left = left;
+  renderFree();
+  return { run };
+}
+
 /* ===================== API CALLS ===================== */
+// access is {key} for the visitor's own key, or {run} for a free run
 let cruxNext = 0;
 async function cruxSlot(signal) {
   const now = Date.now();
@@ -128,20 +196,22 @@ async function cruxSlot(signal) {
 }
 
 // Real-user data. Returns {kind:"field", lcp, inp, cls} | {kind:"none"} | {kind:"error", message}
-async function fetchCrux(url, formFactor, key, signal) {
+async function fetchCrux(url, device, access, signal) {
   for (let attempt = 0; attempt < 4; attempt++) {
     await cruxSlot(signal);
-    const res = await fetch(CRUX_URL + "?key=" + encodeURIComponent(key), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, formFactor, metrics: METRICS }),
-      signal
-    });
+    const res = access.run
+      ? await freeCall("check", { run: access.run, url, api: "field", device: device.psi }, signal)
+      : await fetch(CRUX_URL + "?key=" + encodeURIComponent(access.key), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, formFactor: device.crux, metrics: METRICS }),
+          signal
+        });
     if (res.status === 404) return { kind: "none" };
     if (res.status === 429) { await sleep(10000 * (attempt + 1), signal); continue; }
     if (!res.ok) {
       const text = await readError(res);
-      if (isKeyProblem(res.status, text)) throw new KeyError("Chrome UX Report API: " + text);
+      if (access.run ? res.status === 403 : isKeyProblem(res.status, text)) throw new KeyError(access.run ? text : "Chrome UX Report API: " + text);
       return { kind: "error", message: text };
     }
     const m = (await res.json()).record?.metrics || {};
@@ -156,12 +226,13 @@ async function fetchCrux(url, formFactor, key, signal) {
 }
 
 // Lighthouse lab test. Returns {lcp, cls, tbt, score} or throws.
-async function fetchPsi(url, strategy, key, signal) {
-  const q = new URLSearchParams({ url, strategy, category: "performance", key });
+async function fetchPsi(url, device, access, signal) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const timeout = AbortSignal.timeout(PSI_TIMEOUT_MS);
     const combined = AbortSignal.any ? AbortSignal.any([signal, timeout]) : signal;
-    const res = await fetch(PSI_URL + "?" + q.toString(), { signal: combined });
+    const res = access.run
+      ? await freeCall("check", { run: access.run, url, api: "lab", device: device.psi }, combined)
+      : await fetch(PSI_URL + "?" + new URLSearchParams({ url, strategy: device.psi, category: "performance", key: access.key }), { signal: combined });
     if (res.ok) {
       const lh = (await res.json()).lighthouseResult || {};
       const a = lh.audits || {};
@@ -175,7 +246,7 @@ async function fetchPsi(url, strategy, key, signal) {
       };
     }
     const text = await readError(res);
-    if (isKeyProblem(res.status, text)) throw new KeyError("PageSpeed Insights API: " + text);
+    if (access.run ? res.status === 403 : isKeyProblem(res.status, text)) throw new KeyError(access.run ? text : "PageSpeed Insights API: " + text);
     if ((res.status === 429 || res.status >= 500) && attempt === 0) { await sleep(8000, signal); continue; }
     throw new Error(text);
   }
@@ -183,10 +254,10 @@ async function fetchPsi(url, strategy, key, signal) {
 
 // One URL on one device: field data where it exists, lab data for TBT, score and as fallback.
 // labOnly skips the field data request, so every metric comes from the lab test.
-async function checkOne(url, device, key, signal, labOnly) {
-  const field = labOnly ? { kind: "skipped" } : await fetchCrux(url, device.crux, key, signal);
+async function checkOne(url, device, access, signal, labOnly) {
+  const field = labOnly ? { kind: "skipped" } : await fetchCrux(url, device, access, signal);
   let lab = null, labError = null;
-  try { lab = await fetchPsi(url, device.psi, key, signal); }
+  try { lab = await fetchPsi(url, device, access, signal); }
   catch (e) {
     if (e instanceof KeyError || e.name === "AbortError" && signal.aborted) throw e;
     labError = e.name === "TimeoutError" ? "Lab test timed out" : friendlyError(e);
@@ -462,7 +533,13 @@ function estimateMinutes(checks) {
 async function startRun() {
   const key = getKey();
   const runMsg = $("#runMsg");
-  if (!key) { msg(runMsg, "Add your Google API key in step 1 first.", "error"); $("#apiKey").focus(); return; }
+  if (!key) await freeReady;
+  const useFree = !key && free?.left > 0;
+  if (!key && !useFree) {
+    msg(runMsg, free ? "You've used your free runs. Add your own Google API key in step 1 to keep testing." : "Add your Google API key in step 1 first.", "error");
+    $("#apiKey").focus();
+    return;
+  }
   persistInputs();
   const labOnly = $("#labOnly").checked;
 
@@ -482,19 +559,35 @@ async function startRun() {
     return;
   }
 
+  const total = urls.length;
+  if (useFree) urls = urls.slice(0, free.maxPages);
   const checks = urls.length * 2;
   const go = await askConfirm({
     title: "Run speed test?",
     text: urls.length + " pages will be tested on mobile and desktop (" + checks + " checks)" +
       (labOnly ? ", using lab data only" : "") + ".\n\n" +
       "This takes about " + estimateMinutes(checks) + (estimateMinutes(checks) === 1 ? " minute" : " minutes") +
-      ". Keep this tab open while it runs.",
+      ". Keep this tab open while it runs." +
+      (useFree ? "\n\nThis uses 1 of your " + free.left + " free " + (free.left === 1 ? "run" : "runs") + "." : "") +
+      (total > urls.length ? " Free runs cover " + free.maxPages + " pages, so only the first " + free.maxPages + " of your " + total +
+        " will be tested. Add your own API key to test them all." : ""),
     ok: "Start test"
   });
   if (!go) {
     msg(runMsg, "Cancelled.");
     setBusy(false);
     return;
+  }
+
+  let access = { key };
+  if (useFree) {
+    msg(runMsg, "Starting your free run…");
+    try { access = await startFreeRun(urls); }
+    catch (e) {
+      msg(runMsg, e.name === "TimeoutError" || e instanceof TypeError ? "Couldn't start the free run. Check your connection and try again." : e.message, "error");
+      setBusy(false);
+      return;
+    }
   }
 
   const run = { id: Date.now().toString(36), startedAt: new Date().toISOString(), finishedAt: null, stopped: false, labOnly, urls, results: {} };
@@ -529,7 +622,7 @@ async function startRun() {
     while (!signal.aborted && next < items.length) {
       const { u, d } = items[next++];
       try {
-        const r = await checkOne(u, d, key, signal, labOnly);
+        const r = await checkOne(u, d, access, signal, labOnly);
         if (signal.aborted) return;          // stopped while this check ran: discard it
         (run.results[u] ||= {})[d.crux] = r;
         done++;
@@ -559,7 +652,7 @@ async function startRun() {
   setBusy(false);
   stopController = null;
 
-  if (keyProblem) msg(runMsg, "Stopped: there's a problem with the API key. " + keyProblem, "error");
+  if (keyProblem) msg(runMsg, (useFree ? "Stopped. " : "Stopped: there's a problem with the API key. ") + keyProblem, "error");
   else if (run.stopped) msg(runMsg, "Stopped after " + done + " of " + items.length + " checks. Results so far are kept.");
   else msg(runMsg, "Finished: " + items.length + " checks in " + Math.max(1, Math.round((Date.now() - t0) / 60000)) + " min.", "ok");
 }
@@ -592,6 +685,7 @@ function init() {
   // (Cloudflare Pages), for the key's Websites restriction.
   if (/^https?:$/.test(location.protocol)) $("#siteAddress").textContent = location.origin + "/*";
   restoreInputs();
+  freeReady = loadFree();
   renderRunSelect();
   renderTable();
 
@@ -612,9 +706,9 @@ function init() {
     msg(out, "Testing…");
     try {
       const sig = new AbortController().signal;
-      await fetchCrux("https://www.google.com/", "PHONE", key, sig);
+      await fetchCrux("https://www.google.com/", DEVICES[0], { key }, sig);
       msg(out, "Chrome UX Report API works. Checking PageSpeed Insights…");
-      await fetchPsi("https://www.google.com/", "mobile", key, sig);
+      await fetchPsi("https://www.google.com/", DEVICES[0], { key }, sig);
       msg(out, "Key works with both APIs.", "ok");
     } catch (e) {
       msg(out, (e instanceof KeyError ? "" : "Test failed: ") + friendlyError(e), "error");

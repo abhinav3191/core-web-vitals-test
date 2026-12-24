@@ -70,7 +70,11 @@
 
   <main class="wrap">
     <section class="card" aria-labelledby="key-h">
-      <h2 id="key-h">1. Your Google API key</h2>
+      <h2 id="key-h">1. Your Google API key<span id="keyOptional" hidden> (optional)</span></h2>
+      <div class="free-note" id="freeNote" hidden>
+        <strong id="freeText"></strong>
+        <span id="freePrivacy">Free runs send your page URLs to Google through this site. It doesn't save your URLs or results, only a scrambled form of your IP address to count runs.</span>
+      </div>
       <div class="row">
         <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste your API key" aria-label="Google API key">
         <button type="button" class="btn secondary" id="toggleKey">Show</button>
@@ -121,6 +125,7 @@
         <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
       </div>
       <label class="check"><input type="checkbox" id="labOnly"> Lab data only (leave unticked for field + lab data)</label>
+      <div id="botCheck"></div>
       <p class="hint" id="runMsg" role="status">Each page is tested on mobile and desktop. Keep this tab open while it runs.</p>
     </section>
 

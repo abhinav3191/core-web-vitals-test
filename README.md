@@ -8,7 +8,7 @@ Tests Core Web Vitals for many pages at once, in the browser:
 - URLs from a list or an XML sitemap (index files and .xml.gz supported)
 - Last 10 runs saved in the browser, CSV export and "Copy for Sheets" (with colours)
 
-Each user pastes their own Google API key. It stays in their browser and is sent only to Google's APIs.
+Users can paste their own Google API key, which stays in their browser and is sent only to Google's APIs. On Cloudflare Pages, visitors without a key also get a few free runs on the site's key (see Free runs).
 
 The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `main` updates both.
 
@@ -28,6 +28,7 @@ The same code runs on **Netlify** and **Cloudflare Pages**. One `git push` to `m
 | `public/theme.css`, `public/kit/theme-core.js`, `public/kit/theme-switch.js` | Light/dark mode: glass switch (adapted from the Eclipse UI kit to work with the site's CSP), circle reveal, and the dark theme on the Botpresso brand palette |
 | `functions/api/sitemap.js` | Cloudflare Pages wrapper: serves the reader at `/api/sitemap` |
 | `public/robots.txt`, `public/sitemap.xml`, `public/404.html`, `public/og-image.png` | SEO: crawl rules, sitemap, real 404 page, link-preview image |
+| `functions/api/free/[action].js`, `shared/free-runs.mjs` | Free runs on the site's own key: `/api/free/status`, `/start` and `/check` (Cloudflare only) |
 | `netlify.toml` | Netlify settings: publish folder and functions folder |
 
 ## Deploy
@@ -61,6 +62,20 @@ After that, every push to `main` deploys to Cloudflare too.
 Users need a Google API key with **Chrome UX Report API** and **PageSpeed Insights API** enabled. The "How to get a free key" box on the page walks through it and shows the address of whichever copy is open.
 
 For a key used only with this tool, set its Application restrictions to **Websites** and add the address you use, e.g. `https://core-web-vitals-test.netlify.app/*` and/or `https://core-web-vitals-test.pages.dev/*`. Keys used by the Google Sheets version must stay on **None**, because Apps Script has no website address, so use a separate key for each.
+
+## Free runs
+
+Visitors without a key get 10 runs of up to 10 pages. The browser asks `/api/free/check`, which adds the site's key and calls Google, so the key never reaches the visitor. Limits are the `LIMITS` values at the top of `shared/free-runs.mjs`: runs per visitor (by IP address, reset after 30 days), pages per run, and lab tests a day for the whole site.
+
+Set in Cloudflare under **Settings** for Production, then redeploy:
+
+| Name | Where | Needed |
+| --- | --- | --- |
+| `GOOGLE_API_KEY` | Variables and secrets, type **Secret** | Yes |
+| `DB` | Bindings > D1 database (tables are created on first use) | Yes |
+| `TURNSTILE_SITE_KEY` (Text) and `TURNSTILE_SECRET_KEY` (Secret) | Variables and secrets | Optional bot check, set both or neither |
+
+Without the key or the database, free runs are off and the page asks for a key. To turn them off, remove the `DB` binding and redeploy. Changing `GOOGLE_API_KEY` resets everyone's count.
 
 ## Limits
 

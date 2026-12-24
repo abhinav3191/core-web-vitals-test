@@ -86,6 +86,12 @@ input:focus, textarea:focus, select:focus, .btn:focus-visible { outline: 2px sol
 .btn.ghost { background: transparent; color: var(--muted); border: 1px solid #ddd; }
 
 .check { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 14px; }
+.free-note { background: var(--lavender); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.free-note[hidden] { display: none; }
+.free-note strong, .free-note span { display: block; }
+.free-note span { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.free-note span[hidden] { display: none; }
+#botCheck:not(:empty) { margin-top: 8px; }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 .hint.error { color: var(--danger); }
 .hint.ok { color: #1e7b34; }
@@ -120,19 +126,20 @@ tbody td {
   border-bottom: 1px solid #e6e6e6;
   border-right: 1px solid #e6e6e6;
   white-space: nowrap;
+  font-size: 13px;      /* same text style as the column headings */
+  font-weight: 700;
 }
-tbody td.url { text-align: left; white-space: normal; word-break: break-all; padding-left: 12px; min-width: 300px; }
+tbody td.url { font-size: 14px; font-weight: 400; text-align: left; white-space: normal; word-break: break-all; padding-left: 12px; min-width: 300px; }
 tbody td.url a { color: #1155cc; }
-tbody td.score { font-weight: 700; }
 /* Field = solid, Lab = tinted: no green or red, which mean good / needs work */
-.pill { display: inline-block; min-width: 46px; padding: 1px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+.pill { display: inline-block; min-width: 46px; padding: 1px 9px; border-radius: 10px; }
 .pill.field { background: var(--purple); color: #fff; }
 .pill.lab { background: var(--lavender); color: var(--purple); }
 td.g { background: var(--good); }
 td.r { background: var(--bad); }
 td.n { background: var(--none); color: #777; }
 .err { display: block; color: var(--danger); font-size: 12px; word-break: normal; }
-.empty { padding: 28px; text-align: center; color: var(--muted); white-space: normal; }
+tbody td.empty { font-size: 14px; font-weight: 400; padding: 28px; text-align: center; color: var(--muted); white-space: normal; }
 
 .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; border: 1px solid #ddd; }
