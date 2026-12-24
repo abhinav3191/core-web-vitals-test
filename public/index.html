@@ -120,6 +120,7 @@
         <button type="button" class="btn danger" id="stopBtn" disabled>Stop</button>
         <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
       </div>
+      <label class="check"><input type="checkbox" id="labOnly"> Lab data only (leave unticked for field + lab data)</label>
       <p class="hint" id="runMsg" role="status">Each page is tested on mobile and desktop. Keep this tab open while it runs.</p>
     </section>
 
@@ -141,12 +142,12 @@
           <thead>
             <tr>
               <th rowspan="2" class="urlcol">URL</th>
-              <th colspan="5">Mobile</th>
-              <th colspan="5">Desktop</th>
+              <th colspan="6">Mobile</th>
+              <th colspan="6">Desktop</th>
             </tr>
             <tr>
-              <th>LCP (2.5 s)</th><th>INP (200 ms)</th><th>CLS (0.1)</th><th>TBT (200 ms)</th><th>Performance Score</th>
-              <th>LCP (2.5 s)</th><th>INP (200 ms)</th><th>CLS (0.1)</th><th>TBT (200 ms)</th><th>Performance Score</th>
+              <th>Data source</th><th>LCP (2.5&nbsp;s)</th><th>INP (200&nbsp;ms)</th><th>CLS (0.1)</th><th>TBT (200&nbsp;ms)</th><th>Performance Score</th>
+              <th>Data source</th><th>LCP (2.5&nbsp;s)</th><th>INP (200&nbsp;ms)</th><th>CLS (0.1)</th><th>TBT (200&nbsp;ms)</th><th>Performance Score</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -160,6 +161,7 @@
       <details>
         <summary>What the numbers mean</summary>
         <ul>
+          <li><strong>Data source</strong>: where LCP, INP and CLS come from. <strong>Field</strong> = real Chrome users, <strong>Lab</strong> = one Lighthouse test. TBT and Performance Score are always lab data. Tick "Lab data only" before a run to use lab data for every page.</li>
           <li><strong>LCP, INP, CLS</strong>: real Chrome users over the last 28 days (75th percentile), when the page has enough traffic. Otherwise LCP and CLS come from one Lighthouse lab test, and INP shows "–" because a lab test can't measure clicks.</li>
           <li><strong>TBT</strong>: Total Blocking Time from the lab test, for every page. The closest lab signal to INP. Good ≤ 200 ms.</li>
           <li><strong>Performance Score</strong>: Lighthouse score (0–100) from one lab test. Green at 90+. It varies run to run and is not a ranking factor.</li>
@@ -206,10 +208,11 @@
   <footer class="wrap foot">
     <div class="connect">
       <span>Found a bug or have a feature idea? I'd love to hear it.</span>
-      <a class="li-btn" href="https://www.linkedin.com/in/abhinavmatura/" target="_blank" rel="noopener" aria-label="Connect with me on LinkedIn">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>
-        Connect on LinkedIn
-      </a>
+      <span class="built-by">Built by Abhinav ⬡
+        <a class="li-logo" href="https://www.linkedin.com/in/abhinavmatura/" target="_blank" rel="noopener">
+          <img src="linkedin-logo.png" width="38" height="32" alt="Abhinav on LinkedIn">
+        </a>
+      </span>
     </div>
     <div class="brand-line">
       <span>Built for speed at</span>

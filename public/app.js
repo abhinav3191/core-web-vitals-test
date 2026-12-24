@@ -181,9 +181,10 @@ async function fetchPsi(url, strategy, key, signal) {
   }
 }
 
-// One URL on one device: field data where it exists, lab data for TBT, score and as fallback
-async function checkOne(url, device, key, signal) {
-  const field = await fetchCrux(url, device.crux, key, signal);
+// One URL on one device: field data where it exists, lab data for TBT, score and as fallback.
+// labOnly skips the field data request, so every metric comes from the lab test.
+async function checkOne(url, device, key, signal, labOnly) {
+  const field = labOnly ? { kind: "skipped" } : await fetchCrux(url, device.crux, key, signal);
   let lab = null, labError = null;
   try { lab = await fetchPsi(url, device.psi, key, signal); }
   catch (e) {
@@ -199,7 +200,7 @@ async function checkOne(url, device, key, signal) {
     Object.assign(r, { source: "lab", lcp: lab.lcp, cls: lab.cls });
     if (field.kind === "error") r.note = "Real-user data failed: " + field.message;
   } else {
-    r.note = (field.kind === "error" ? "Real-user data failed: " + field.message + ". " : "No real-user data. ") +
+    r.note = (field.kind === "error" ? "Real-user data failed: " + field.message + ". " : field.kind === "none" ? "No real-user data. " : "") +
       "Lab test failed: " + labError;
   }
   return r;
@@ -267,7 +268,7 @@ function renderRunSelect() {
     const o = document.createElement("option");
     o.value = run.id;
     const tag = !run.finishedAt ? " (running)" : run.stopped ? " (stopped)" : "";
-    o.textContent = fmtDate(run.startedAt) + " · " + run.urls.length + " pages" + tag;
+    o.textContent = fmtDate(run.startedAt) + " · " + run.urls.length + " pages" + (run.labOnly ? " · lab only" : "") + tag;
     if (run.id === shownRunId) o.selected = true;
     sel.appendChild(o);
   }
@@ -281,11 +282,23 @@ function cell(text, cls, extra) {
   return td;
 }
 
-function deviceCells(r) {
-  if (!r) return ["n", "n", "n", "n", "n"].map(c => cell("–", c));
+// Field / Lab label: where this row's LCP, INP and CLS come from
+function sourceCell(r, title) {
+  const td = cell("", r.source === "none" ? "n" : "src");
+  if (r.source === "none") { td.textContent = "–"; return td; }
+  const pill = document.createElement("span");
+  pill.className = "pill " + r.source;
+  pill.textContent = r.source === "field" ? "Field" : "Lab";
+  td.title = title;
+  td.appendChild(pill);
+  return td;
+}
+
+function deviceCells(r, labOnly) {
+  if (!r) return ["n", "n", "n", "n", "n", "n"].map(c => cell("–", c));
   const none = r.source === "none";
   const lcp = none ? null : r.lcp, inp = r.source === "field" ? r.inp : null, cls = none ? null : r.cls;
-  const title = r.source === "lab" ? "Lab data (no real-user data for this page)" : r.source === "field" ? "Real-user data (CrUX, 28 days)" : "";
+  const title = r.source === "lab" ? (labOnly ? "Lab data (lab data only run)" : "Lab data (no real-user data for this page)") : r.source === "field" ? "Real-user data (CrUX, 28 days)" : "";
   const tds = [
     cell(lcp === null ? "–" : (Math.round(lcp / 100) / 10).toString(), status(lcp, 2500, 4000)),
     cell(inp === null ? "–" : Math.round(inp).toString(), status(inp, 200, 500)),
@@ -294,7 +307,7 @@ function deviceCells(r) {
     cell(r.score === null ? "–" : String(r.score), scoreStatus(r.score), "score")
   ];
   tds.slice(0, 3).forEach(td => { if (title) td.title = title; });
-  return tds;
+  return [sourceCell(r, title), ...tds];
 }
 
 function currentRun() { return runs.find(r => r.id === shownRunId) || null; }
@@ -325,7 +338,7 @@ function renderTable() {
     const notes = DEVICES.map(d => run.results[u][d.crux]?.note && (d.psi === "mobile" ? "Mobile: " : "Desktop: ") + run.results[u][d.crux].note).filter(Boolean);
     if (notes.length) { const s = document.createElement("span"); s.className = "err"; s.textContent = notes.join(" · "); td.appendChild(s); }
     tr.appendChild(td);
-    for (const d of DEVICES) deviceCells(run.results[u][d.crux]).forEach(c => tr.appendChild(c));
+    for (const d of DEVICES) deviceCells(run.results[u][d.crux], run.labOnly).forEach(c => tr.appendChild(c));
     tbody.appendChild(tr);
   }
   if (!urls.length) tbody.appendChild(emptyRow(tested ? "No URLs match the filter." : "Waiting for the first results…"));
@@ -337,7 +350,7 @@ function renderTable() {
 function emptyRow(text) {
   const tr = document.createElement("tr");
   const td = document.createElement("td");
-  td.colSpan = 11; td.className = "empty"; td.textContent = text;
+  td.colSpan = 13; td.className = "empty"; td.textContent = text;
   tr.appendChild(td);
   return tr;
 }
@@ -350,11 +363,7 @@ function scheduleRender() {
 }
 
 /* ===================== EXPORT ===================== */
-const SOURCE_LABEL = {
-  field: "Real users (field data)",
-  lab: "Lab test (no real-user data)",
-  none: "No data"
-};
+const SOURCE_LABEL = { field: "Field", lab: "Lab", none: "No data" };
 
 // "2026-12-14 21:30": Excel and Google Sheets read this as a date and time
 function exportDate(iso) {
@@ -366,8 +375,7 @@ function exportDate(iso) {
 function buildExport(run) {
   const head = ["Date & Time", "URL"];
   for (const dev of ["Mobile", "Desktop"]) {
-    head.push(dev + " LCP (s)", dev + " INP (ms)", dev + " CLS", dev + " TBT (ms)", dev + " Performance Score",
-      dev + " LCP/INP/CLS source");
+    head.push(dev + " data source", dev + " LCP (s)", dev + " INP (ms)", dev + " CLS", dev + " TBT (ms)", dev + " Performance Score");
   }
   const rows = [head.map(v => ({ v, c: "" }))];
   for (const u of visibleUrls(run)) {
@@ -375,18 +383,18 @@ function buildExport(run) {
     for (const d of DEVICES) {
       const r = run.results[u][d.crux];
       if (!r) {
-        row.push(...["", "", "", "", ""].map(v => ({ v, c: "n" })), { v: "Not tested", c: "" });
+        row.push({ v: "Not tested", c: "" }, ...["", "", "", "", ""].map(v => ({ v, c: "n" })));
         continue;
       }
       const none = r.source === "none";
       const lcp = none ? null : r.lcp, inp = r.source === "field" ? r.inp : null, cls = none ? null : r.cls;
       row.push(
+        { v: SOURCE_LABEL[r.source] || "No data", c: "" },
         { v: lcp === null ? "" : Math.round(lcp / 100) / 10, c: status(lcp, 2500, 4000) },
         { v: inp === null ? "" : Math.round(inp), c: status(inp, 200, 500) },
         { v: cls === null ? "" : Math.round(cls * 1000) / 1000, c: status(cls, 0.1, 0.25) },
         { v: r.tbt === null ? "" : Math.round(r.tbt), c: status(r.tbt, 200, 600) },
-        { v: r.score === null ? "" : r.score, c: scoreStatus(r.score) },
-        { v: SOURCE_LABEL[r.source] || "No data", c: "" }
+        { v: r.score === null ? "" : r.score, c: scoreStatus(r.score) }
       );
     }
     rows.push(row);
@@ -407,8 +415,8 @@ function exportHtml(run) {
     'border:1px solid #D9D9D9;padding:4px 8px;text-align:center">' + esc(c.v) + "</th>").join("");
   const trs = body.map(row => "<tr>" + row.map((c, i) => {
     const bg = fill[c.c] ? "background:" + fill[c.c] + ";" : "";
-    const align = i < 2 || i === 7 || i === 13 ? "left" : "center";
-    const bold = i === 6 || i === 12 ? "font-weight:bold;" : "";
+    const align = i < 2 ? "left" : "center";
+    const bold = i === 7 || i === 13 ? "font-weight:bold;" : "";
     return '<td style="' + bg + bold + "font-family:Barlow,Arial,sans-serif;border:1px solid #D9D9D9;padding:4px 8px;text-align:" +
       align + '">' + esc(c.v) + "</td>";
   }).join("") + "</tr>").join("");
@@ -443,6 +451,7 @@ function setBusy(busy) {
   $("#runBtn").disabled = busy;
   $("#stopBtn").disabled = !busy;
   $("#checkSitemap").disabled = busy;
+  $("#labOnly").disabled = busy;
   $("#deleteRun").disabled = busy;
 }
 
@@ -455,6 +464,7 @@ async function startRun() {
   const runMsg = $("#runMsg");
   if (!key) { msg(runMsg, "Add your Google API key in step 1 first.", "error"); $("#apiKey").focus(); return; }
   persistInputs();
+  const labOnly = $("#labOnly").checked;
 
   setBusy(true);
   msg(runMsg, "Collecting URLs…");
@@ -475,7 +485,8 @@ async function startRun() {
   const checks = urls.length * 2;
   const go = await askConfirm({
     title: "Run speed test?",
-    text: urls.length + " pages will be tested on mobile and desktop (" + checks + " checks).\n\n" +
+    text: urls.length + " pages will be tested on mobile and desktop (" + checks + " checks)" +
+      (labOnly ? ", using lab data only" : "") + ".\n\n" +
       "This takes about " + estimateMinutes(checks) + (estimateMinutes(checks) === 1 ? " minute" : " minutes") +
       ". Keep this tab open while it runs.",
     ok: "Start test"
@@ -486,7 +497,7 @@ async function startRun() {
     return;
   }
 
-  const run = { id: Date.now().toString(36), startedAt: new Date().toISOString(), finishedAt: null, stopped: false, urls, results: {} };
+  const run = { id: Date.now().toString(36), startedAt: new Date().toISOString(), finishedAt: null, stopped: false, labOnly, urls, results: {} };
   runs.unshift(run);
   shownRunId = run.id;
   saveRuns();
@@ -518,7 +529,7 @@ async function startRun() {
     while (!signal.aborted && next < items.length) {
       const { u, d } = items[next++];
       try {
-        const r = await checkOne(u, d, key, signal);
+        const r = await checkOne(u, d, key, signal, labOnly);
         if (signal.aborted) return;          // stopped while this check ran: discard it
         (run.results[u] ||= {})[d.crux] = r;
         done++;
@@ -572,6 +583,7 @@ function restoreInputs() {
   const key = store.get("pst_key", "");
   $("#apiKey").value = key || "";
   $("#rememberKey").checked = store.get("pst_remember", true);
+  $("#labOnly").checked = false;   // every visit starts with field + lab data
 }
 
 /* ===================== WIRING ===================== */

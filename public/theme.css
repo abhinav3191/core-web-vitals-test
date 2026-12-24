@@ -105,7 +105,7 @@
 /* headings and links: lighter Accent, Tertiary blue links */
 :root[data-ec-theme="dark"] .card h2, :root[data-ec-theme="dark"] summary, :root[data-ec-theme="dark"] .modal-box h3 { color: #B79BFF; }
 :root[data-ec-theme="dark"] .cs-title { color: #FF7BE0; }
-:root[data-ec-theme="dark"] a:not(.btn):not(.li-btn):not(.brand-logo) { color: #4FCDF7; }
+:root[data-ec-theme="dark"] a:not(.btn):not(.li-logo):not(.brand-logo) { color: #4FCDF7; }
 :root[data-ec-theme="dark"] tbody td.url a { color: #4FCDF7; }
 
 :root[data-ec-theme="dark"] .btn.primary { background: #5100D4; box-shadow: 0 6px 20px rgba(81, 0, 212, .5); }
@@ -133,6 +133,7 @@
 :root[data-ec-theme="dark"] td.g { color: #9BF8F2; }
 :root[data-ec-theme="dark"] td.r { color: #FFA3E9; }
 :root[data-ec-theme="dark"] td.n { color: #8A84A6; }
+:root[data-ec-theme="dark"] .pill.lab { color: #D3C4FF; }
 :root[data-ec-theme="dark"] .sw { border-color: rgba(255, 255, 255, .18); }
 
 /* field vs lab explainer: Alt 2 teal = field, Tertiary blue = lab, Alt 1 yellow = takeaway */
