@@ -66,6 +66,7 @@ function friendlyError(e) {
 
 // In-page confirmation box (works in every browser, including in-app browsers
 // that block window.confirm). Resolves true for OK, false for Cancel/Escape.
+// cancel: null leaves a single button.
 function askConfirm({ title, text, ok = "OK", cancel = "Cancel", danger = false }) {
   const modal = $("#confirmModal"), box = modal.querySelector(".modal-box");
   const okBtn = $("#confirmOk"), cancelBtn = $("#confirmCancel");
@@ -73,7 +74,8 @@ function askConfirm({ title, text, ok = "OK", cancel = "Cancel", danger = false 
   $("#confirmTitle").textContent = title;
   $("#confirmText").textContent = text;
   okBtn.textContent = ok;
-  cancelBtn.textContent = cancel;
+  cancelBtn.textContent = cancel || "";
+  cancelBtn.hidden = !cancel;
   box.classList.toggle("danger", danger);
   okBtn.classList.toggle("primary", !danger);
   okBtn.classList.toggle("danger-solid", danger);
@@ -97,7 +99,7 @@ function askConfirm({ title, text, ok = "OK", cancel = "Cancel", danger = false 
       if (e.key === "Escape") { e.preventDefault(); done(false); }
       if (e.key === "Tab") {   // keep focus inside the box
         e.preventDefault();
-        (document.activeElement === okBtn ? cancelBtn : okBtn).focus();
+        (cancel && document.activeElement === okBtn ? cancelBtn : okBtn).focus();
       }
     };
     okBtn.addEventListener("click", onOk);
@@ -108,6 +110,26 @@ function askConfirm({ title, text, ok = "OK", cancel = "Cancel", danger = false 
 }
 
 class KeyError extends Error {}
+class LimitError extends Error {}   // Google's own limit; the message is Google's
+const isDailyLimit = text => /per day|daily/i.test(text);
+
+// Pop-up for a limit that stopped the visitor. offerKey adds a button that leads to the key box.
+async function showLimit(title, text, offerKey) {
+  const yes = await askConfirm({ title, text, ok: offerKey ? "Add my key" : "OK", cancel: offerKey ? "Close" : null });
+  if (!yes || !offerKey) return;
+  $("#apiKey").scrollIntoView({ block: "center" });
+  $("#apiKey").focus({ preventScroll: true });
+}
+function showUsedUp() {
+  return showLimit("Free runs used up", "You've used your " + free.limit + " free runs.\n\nAdd your own Google API key to keep testing. It's free too.", true);
+}
+function showGoogleLimit(text, useFree) {
+  const daily = isDailyLimit(text);
+  return showLimit("Google's limit was reached",
+    (daily ? (useFree ? "This site's Google key" : "Your Google API key") + " has used up today's tests. Google resets them at midnight US Pacific time."
+      : "Google is getting too many tests right now. Wait a few minutes and try again. If it keeps happening, try again tomorrow.") +
+    "\n\nThe test has stopped. Results so far are kept." + (useFree ? " You can also add your own free Google API key." : ""), useFree);
+}
 
 async function readError(res) {
   try {
@@ -178,7 +200,11 @@ async function botToken(siteKey) {
 async function startFreeRun(urls) {
   const token = free.siteKey ? await botToken(free.siteKey) : null;
   const res = await freeCall("start", { urls, token }, AbortSignal.timeout(30000));
-  if (!res.ok) { const text = await readError(res); await loadFree(); throw new Error(text); }
+  if (!res.ok) {
+    const { code, message } = (await res.json().catch(() => null))?.error || {};
+    await loadFree();
+    throw Object.assign(new Error(message || "HTTP " + res.status), { code });
+  }
   const { run, left } = await res.json();
   free.left = left;
   renderFree();
@@ -197,6 +223,7 @@ async function cruxSlot(signal) {
 
 // Real-user data. Returns {kind:"field", lcp, inp, cls} | {kind:"none"} | {kind:"error", message}
 async function fetchCrux(url, device, access, signal) {
+  let limitText = "";
   for (let attempt = 0; attempt < 4; attempt++) {
     await cruxSlot(signal);
     const res = access.run
@@ -208,7 +235,12 @@ async function fetchCrux(url, device, access, signal) {
           signal
         });
     if (res.status === 404) return { kind: "none" };
-    if (res.status === 429) { await sleep(10000 * (attempt + 1), signal); continue; }
+    if (res.status === 429) {
+      limitText = await readError(res);
+      if (isDailyLimit(limitText)) break;
+      if (attempt < 3) await sleep(10000 * (attempt + 1), signal);
+      continue;
+    }
     if (!res.ok) {
       const text = await readError(res);
       if (access.run ? res.status === 403 : isKeyProblem(res.status, text)) throw new KeyError(access.run ? text : "Chrome UX Report API: " + text);
@@ -222,7 +254,7 @@ async function fetchCrux(url, device, access, signal) {
     };
     return { kind: "field", lcp: p75("largest_contentful_paint"), inp: p75("interaction_to_next_paint"), cls: p75("cumulative_layout_shift") };
   }
-  return { kind: "error", message: "Chrome UX Report quota still exceeded after retries" };
+  throw new LimitError(limitText);
 }
 
 // Lighthouse lab test. Returns {lcp, cls, tbt, score} or throws.
@@ -247,7 +279,8 @@ async function fetchPsi(url, device, access, signal) {
     }
     const text = await readError(res);
     if (access.run ? res.status === 403 : isKeyProblem(res.status, text)) throw new KeyError(access.run ? text : "PageSpeed Insights API: " + text);
-    if ((res.status === 429 || res.status >= 500) && attempt === 0) { await sleep(8000, signal); continue; }
+    if (res.status === 429 && (attempt > 0 || isDailyLimit(text))) throw new LimitError(text);
+    if ((res.status === 429 || res.status >= 500) && attempt === 0) { await sleep(res.status === 429 ? 30000 : 8000, signal); continue; }
     throw new Error(text);
   }
 }
@@ -259,7 +292,7 @@ async function checkOne(url, device, access, signal, labOnly) {
   let lab = null, labError = null;
   try { lab = await fetchPsi(url, device, access, signal); }
   catch (e) {
-    if (e instanceof KeyError || e.name === "AbortError" && signal.aborted) throw e;
+    if (e instanceof KeyError || e instanceof LimitError || e.name === "AbortError" && signal.aborted) throw e;
     labError = e.name === "TimeoutError" ? "Lab test timed out" : friendlyError(e);
   }
 
@@ -533,7 +566,8 @@ async function startRun() {
   const useFree = !key && free?.left > 0;
   if (!key && !useFree) {
     msg(runMsg, free ? "You've used your free runs. Add your own Google API key in step 1 to keep testing." : "Add your Google API key in step 1 first.", "error");
-    $("#apiKey").focus();
+    if (free) await showUsedUp();
+    else $("#apiKey").focus();
     return;
   }
   persistInputs();
@@ -582,6 +616,8 @@ async function startRun() {
     catch (e) {
       msg(runMsg, e.name === "TimeoutError" || e instanceof TypeError ? "Couldn't start the free run. Check your connection and try again." : e.message, "error");
       setBusy(false);
+      if (e.code === "used_up" && free) await showUsedUp();
+      if (e.code === "site_busy") await showLimit("Today's free tests are all used", "Every free test for today has been used by visitors to this site. This didn't use one of your free runs.\n\nTry again tomorrow, or add your own Google API key to test now. It's free too.", true);
       return;
     }
   }
@@ -596,7 +632,7 @@ async function startRun() {
   stopController = new AbortController();
   const signal = stopController.signal;
   const items = urls.flatMap(u => DEVICES.map(d => ({ u, d })));
-  let next = 0, done = 0, keyProblem = null;
+  let next = 0, done = 0, keyProblem = null, googleLimit = null;
   const t0 = Date.now();
 
   // Time left in ms: a first estimate until checks finish, then measured speed
@@ -627,6 +663,7 @@ async function startRun() {
         scheduleRender();
       } catch (e) {
         if (e instanceof KeyError) { keyProblem = e.message; stopController.abort(); return; }
+        if (e instanceof LimitError && !signal.aborted) { googleLimit = e.message || "Limit reached"; stopController.abort(); return; }
         if (signal.aborted) return;
         (run.results[u] ||= {})[d.crux] = { source: "none", lcp: null, inp: null, cls: null, tbt: null, score: null, note: friendlyError(e) };
         done++;
@@ -649,6 +686,10 @@ async function startRun() {
   stopController = null;
 
   if (keyProblem) msg(runMsg, (useFree ? "Stopped. " : "Stopped: there's a problem with the API key. ") + keyProblem, "error");
+  else if (googleLimit) {
+    msg(runMsg, "Stopped after " + done + " of " + items.length + " checks: Google's limit was reached. Results so far are kept.", "error");
+    await showGoogleLimit(googleLimit, useFree);
+  }
   else if (run.stopped) msg(runMsg, "Stopped after " + done + " of " + items.length + " checks. Results so far are kept.");
   else msg(runMsg, "Finished: " + items.length + " checks in " + Math.max(1, Math.round((Date.now() - t0) / 60000)) + " min.", "ok");
 }

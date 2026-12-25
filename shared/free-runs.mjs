@@ -187,7 +187,7 @@ async function check(request, env) {
     console.error("Google refused the site's key:", res.status, text);   // Cloudflare log only
     return fail(403, "site_key", "Free runs have a setup problem right now. Add your own free Google API key to keep testing.");
   }
-  if (res.status === 429) return fail(429, "busy", "Google's limit was reached. Try again in a minute.");
+  if (res.status === 429) return fail(429, "busy", /per day|daily/i.test(text) ? "Google's daily limit was reached. Try again tomorrow." : "Google's limit was reached. Try again in a minute.");
   // Lighthouse's own message explains why a page failed; never pass on anything holding the key
   const safe = text && !text.includes(key) ? text.slice(0, 300) : "Google returned an error (HTTP " + res.status + ").";
   return fail(res.status >= 500 ? 502 : 400, "google", safe);
